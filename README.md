@@ -143,6 +143,8 @@ Ejecute también `sql/print-items-workflow.sql` para las aprobaciones por pieza 
 
 El frontend nunca guarda llaves secretas de Cloudflare R2. La entrega de archivos se hace con un Cloudflare Worker en `cloudflare/r2-share-worker.js`.
 
+Para publicar las miniaturas del catalogo de paquetes, despliegue primero `clarisa-r2-share` con el binding **Images** llamado `IMAGES` (ver `cloudflare/wrangler.toml.example` o agregarlo en el panel del Worker). El `cloudflare/wrangler.toml` de este repo corresponde a otro Worker, `clarisa-assistant-api`; no lo use para este despliegue. Publique luego el frontend. Las fotos existentes no necesitan volver a subirse: la ruta privada genera WebP desde R2. Si falta el binding o una transformacion falla, el catalogo indica que no hay vista previa y permite abrir el original bajo los permisos existentes.
+
 ## Pedidos y finanzas (solo administradores)
 
 Ejecute `sql/admin-purchasing-finance.sql` después de `sql/staff-roles-rbac.sql`, `sql/catalog-previews.sql` y `sql/print-items-workflow.sql`. La página `purchasing.html` está restringida al rol `owner` y sus tablas tienen políticas RLS propias: los editores no pueden consultar ni modificar costos, órdenes o gastos.

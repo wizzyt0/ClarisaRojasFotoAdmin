@@ -1,6 +1,6 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
 import { supabase } from "./supabase.js";
-import { deletePackageImage, getCatalogFileUrl, getPackageImages, uploadPackageImage } from "./catalog.js";
+import { deletePackageImage, getCatalogFileUrl, getPackageImages, getPackageThumbnailUrl, uploadPackageImage } from "./catalog.js?v=20261128-package-thumbnails";
 import { PACKAGE_TYPES } from "./constants.js";
 import { bindFileDropzone, escapeHtml, formToObject, showToast } from "./utils.js?v=20261019-package-image-delete";
 import { formatMoney } from "./formatters.js";
@@ -75,9 +75,21 @@ function renderForm(item = {}) {
   updateLevel();
 }
 
+function renderPackageImage(image) {
+  const label = escapeHtml(image.file_name || "imagen del paquete");
+  return `<div class="catalog-thumb-wrap package-thumb">
+    <button class="catalog-thumb" data-open-catalog-file="package_images:${image.id}" type="button" aria-label="Ver ${label}">
+      <span data-catalog-thumb="${image.id}" role="status">Cargando…</span>
+    </button>
+    ${canManage ? `<button class="catalog-thumb-delete" type="button" data-delete-package-image="${image.id}" aria-label="Quitar ${label}" title="Quitar imagen">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V3h8v3m-6 4v7m4-7v7"/></svg>
+    </button>` : ""}
+  </div>`;
+}
+
 function renderPackageCard(item) {
   const images = packageImages.filter((image) => image.package_id === item.id);
-  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(packageDisplayName(item))}</h3><p class="muted">${formatMoney(item.price)}</p></div><span class="badge">${item.is_active ? "Activo" : "Inactivo"}</span></div><p class="package-description">${escapeHtml(item.description || "")}</p><div class="catalog-thumbs">${images.length ? images.map((image) => `<div class="catalog-thumb-wrap"><button class="catalog-thumb" data-open-catalog-file="package_images:${image.id}" type="button" aria-label="Ver ${escapeHtml(image.file_name || "imagen del paquete")}"><span data-catalog-thumb="package_images:${image.id}">IMG</span></button>${canManage ? `<button class="catalog-thumb-delete" type="button" data-delete-package-image="${image.id}" aria-label="Quitar imagen ${escapeHtml(image.file_name || "del paquete")}" title="Quitar imagen">×</button>` : ""}</div>`).join("") : `<div class="empty-state compact-empty">Sin imágenes</div>`}</div>${canManage ? `<div class="mini-dropzone package-image-dropzone" tabindex="0" data-package-dropzone="${item.id}"><strong>Subir imagen(es)</strong><span>Arrastre aquí o haga clic</span><input type="file" accept="image/*" multiple hidden data-package-upload="${item.id}"></div><div class="actions"><button class="btn" data-edit="${item.id}">Editar</button><button class="btn btn-danger" data-deactivate="${item.id}">Desactivar</button></div>` : ""}</article>`;
+  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(packageDisplayName(item))}</h3><p class="muted">${formatMoney(item.price)}</p></div><span class="badge">${item.is_active ? "Activo" : "Inactivo"}</span></div><p class="package-description">${escapeHtml(item.description || "")}</p><div class="catalog-thumbs">${images.length ? images.map((image) => `${renderPackageImage(image)}`).join("") : `<div class="empty-state compact-empty">Sin imágenes</div>`}</div>${canManage ? `<div class="mini-dropzone package-image-dropzone" tabindex="0" data-package-dropzone="${item.id}"><strong>Subir imagen(es)</strong><span>Arrastre aquí o haga clic</span><input type="file" accept="image/*" multiple hidden data-package-upload="${item.id}"></div><div class="actions"><button class="btn" data-edit="${item.id}">Editar</button><button class="btn btn-danger" data-deactivate="${item.id}">Desactivar</button></div>` : ""}</article>`;
 }
 
 function render() {
@@ -136,17 +148,57 @@ async function load() {
   }
 }
 
-async function hydrateCatalogThumbs() {
-  const thumbs = Array.from(document.querySelectorAll("[data-catalog-thumb]"));
-  await Promise.all(thumbs.map(async (thumb) => {
-    const [table, fileId] = thumb.dataset.catalogThumb.split(":");
-    try {
-      const url = await getCatalogFileUrl(table, fileId);
-      thumb.innerHTML = `<img src="${escapeHtml(url)}" alt="">`;
-    } catch {
-      thumb.textContent = "IMG";
-    }
-  }));
+const pendingThumbnails = new Map();
+const thumbnailObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries, observer) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    observer.unobserve(entry.target);
+    if (entry.target.isConnected) loadThumbnail(entry.target);
+  }
+}, { rootMargin: "160px" }) : null;
+
+function hydrateCatalogThumbs() {
+  thumbnailObserver?.disconnect();
+  document.querySelectorAll("[data-catalog-thumb]").forEach((thumb) => {
+    if (thumbnailObserver) thumbnailObserver.observe(thumb);
+    else loadThumbnail(thumb);
+  });
+}
+
+async function loadThumbnail(thumb) {
+  const id = thumb.dataset.catalogThumb;
+  if (!pendingThumbnails.has(id)) {
+    pendingThumbnails.set(id, getPackageThumbnailUrl(id).finally(() => pendingThumbnails.delete(id)));
+  }
+  try {
+    const image = new Image();
+    image.alt = "";
+    image.src = await pendingThumbnails.get(id);
+    await image.decode();
+    thumb.parentElement.style.setProperty("--package-thumb-ratio", `${image.naturalWidth} / ${image.naturalHeight}`);
+    thumb.replaceChildren(image);
+  } catch {
+    thumb.textContent = "No cargó";
+    thumb.dataset.failed = "";
+  }
+}
+
+let photoRequest = 0;
+async function openPackagePhoto(table, fileId) {
+  const dialog = document.querySelector("#packagePhotoDialog");
+  const body = document.querySelector("#packagePhotoBody");
+  const request = ++photoRequest;
+  body.textContent = "Cargando imagen completa…";
+  dialog.showModal();
+  try {
+    const image = new Image();
+    image.alt = "Imagen del paquete";
+    image.src = await getCatalogFileUrl(table, fileId);
+    await image.decode();
+    if (dialog.open && request === photoRequest) body.replaceChildren(image);
+  } catch {
+    if (dialog.open && request === photoRequest) body.textContent = "No se pudo cargar la imagen.";
+  }
 }
 
 function openModal(item = null, packageType = "SCHOOL_GRADUATION", schoolLevel = "") {
@@ -214,7 +266,7 @@ document.addEventListener("click", async (event) => {
   if (event.target.dataset.edit) openModal(packages.find((item) => item.id === event.target.dataset.edit));
   if (catalogButton) {
     const [table, fileId] = catalogButton.dataset.openCatalogFile.split(":");
-    window.open(await getCatalogFileUrl(table, fileId), "_blank", "noopener");
+    openPackagePhoto(table, fileId);
   }
   if (event.target.dataset.deactivate && confirm("¿Desactivar este paquete?")) {
     await supabase.from("packages").update({ is_active: false }).eq("id", event.target.dataset.deactivate);

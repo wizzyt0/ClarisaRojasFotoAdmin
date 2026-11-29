@@ -114,7 +114,7 @@ function renderReadOnlyPrintItem() {
   const schoolName = school?.school_name || client.name;
   const selected = catalogOptions.find((option) => option.id === item.selected_file_id);
   const selectedPreview = selected
-    ? `<article class="catalog-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(catalogFileUrl(selected))}" type="button"><span><img src="${escapeHtml(catalogFileUrl(selected))}" alt="${escapeHtml(selected.name)}"></span></button><h3>${escapeHtml(selected.name)}</h3></article>`
+    ? `<article class="catalog-card">${renderCatalogPreview(selected)}<h3>${escapeHtml(selected.name)}</h3></article>`
     : "";
   const statusLabel = { APPROVED_FOR_PRINT: "Aprobada para impresión", PRINTING: "En impresión", PRINTED: "Impresa", DELIVERED: "Entregada" }[item.status] || "Aprobada";
   const selectedPackageDetails = item.item_type === "PHOTO_PACKAGE" && group ? `<p><strong>Paquete:</strong> ${escapeHtml(selected?.package_tier === "SMALL" ? "Paquete 1" : selected?.package_tier === "LARGE" ? "Paquete 2" : selected?.name || "Seleccionado")}<br><strong>Formato:</strong> ${group.photo_format === "GROUP" ? "Foto grupal" : group.photo_format === "INDIVIDUAL" ? "Foto individual" : "No indicado"}<br><strong>Cantidad:</strong> ${Number(group.package_quantity || 0)} paquete(s)</p>` : "";
@@ -137,7 +137,6 @@ function renderReadOnlyPrintItem() {
 function renderSavedPackageSelection() {
   const { print_item: item, job, client, school_group: group } = printItemData;
   const option = catalogOptions.find((entry) => entry.id === item.selected_file_id);
-  const imageUrl = option ? catalogFileUrl(option) : "";
   const unitPrice = Number(option?.price ?? printItemData.school_group?.unit_package_price ?? 0);
   const groupTotal = Number(group?.price || 0);
   const deposited = Number(group?.total_deposited || 0);
@@ -147,7 +146,7 @@ function renderSavedPackageSelection() {
   content.innerHTML = `<h1 class="approval-title">Su selección está registrada</h1>
     <p class="muted">${escapeHtml(client.name)} · ${escapeHtml(group?.group_name || "")} · ${escapeHtml(job.title)}</p>
     <div class="alert alert-success"><strong>Esta es la opción que eligió:</strong>${printItemData.print_item?.approved_at ? `<br><strong>Autorizó:</strong> ${escapeHtml(printItemData.print_item.approved_by_name || "Maestra")}` : ""}
-      ${imageUrl ? `<div class="catalog-preview-large"><span><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(option.name)}"></span></div>` : ""}
+      ${option ? `${renderCatalogPreview(option)}` : ""}
       <p><strong>Paquete:</strong> ${escapeHtml(packageTier ? `${packageTier} · ${option?.name || ""}` : option?.name || "Selección guardada")}</p>
       <p><strong>Formato:</strong> ${photoFormat}<br><strong>Cantidad:</strong> ${Number(group?.package_quantity || 0)} paquete(s)</p>
     </div>
@@ -162,21 +161,33 @@ function renderSavedPackageSelection() {
     <div class="alert"><strong>¿Requiere algún cambio?</strong><br>Comuníquese directamente con Clarisa Rojas.</div>`;
 }
 
-function printItemFileUrl(file) {
-  return `${APP_CONFIG.r2WorkerUrl.replace(/\/$/, "")}/print-item-file/${file.id}?item_token=${encodeURIComponent(itemToken)}`;
+function printItemFileUrl(file, thumbnail = false) {
+  return `${APP_CONFIG.r2WorkerUrl.replace(/\/$/, "")}/${thumbnail ? "print-item-thumbnail" : "print-item-file"}/${encodeURIComponent(file.id)}?item_token=${encodeURIComponent(itemToken)}`;
 }
 
 function renderPrintItemPreviewFiles(files) {
   if (!files.length) return `<div class="empty-state">No hay preview registrado para esta pieza.</div>`;
   return `<div class="catalog-grid">${files.map((file) => {
-    const url = printItemFileUrl(file);
-    const isImage = String(file.content_type || "").startsWith("image/");
-    return `<article class="catalog-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(url)}" type="button"><span>${isImage ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(file.file_name)}">` : escapeHtml(file.file_name)}</span></button><div><h3>${escapeHtml(file.file_name)}</h3></div></article>`;
+    const type = String(file.content_type || "");
+    const isImage = type.startsWith("image/") || (!type && /\.(png|jpe?g|webp|gif|avif|heic)$/i.test(file.file_name || ""));
+    return `<article class="catalog-card">${renderApprovalImage(printItemFileUrl(file), isImage ? printItemFileUrl(file, true) : "", file.file_name)}<div><h3>${escapeHtml(file.file_name)}</h3></div></article>`;
   }).join("")}</div>`;
 }
 
-function catalogFileUrl(option) {
-  return `${APP_CONFIG.r2WorkerUrl.replace(/\/$/, "")}/catalog-file/${option.table}/${option.id}?item_token=${encodeURIComponent(itemToken)}`;
+function catalogFileUrl(option, thumbnail = false) {
+  return `${APP_CONFIG.r2WorkerUrl.replace(/\/$/, "")}/${thumbnail ? "catalog-thumbnail" : "catalog-file"}/${encodeURIComponent(option.table)}/${encodeURIComponent(option.id)}?item_token=${encodeURIComponent(itemToken)}`;
+}
+
+function renderApprovalImage(original, thumbnail, name) {
+  const label = escapeHtml(name || "Archivo");
+  return `<a class="approval-image-link" href="${escapeHtml(original)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${label}">${thumbnail
+    ? `<img src="${escapeHtml(thumbnail)}" alt="${label}" loading="lazy" decoding="async"><span hidden>Miniatura no disponible · Abrir original</span>`
+    : "<span>Abrir archivo</span>"}</a>`;
+}
+
+function renderCatalogPreview(option, name = option.name) {
+  const isPdf = option.content_type === "application/pdf" || /\.pdf$/i.test(option.file_name || "");
+  return renderApprovalImage(catalogFileUrl(option), isPdf ? "" : catalogFileUrl(option, true), name);
 }
 
 function renderCatalogSelection() {
@@ -195,13 +206,13 @@ function renderCatalogSelection() {
     }).join("");
     const selectedTierOptions = packageOptions.filter((option) => option.package_tier === selectedPackageTier);
     const selectedTierDescription = selectedTierOptions.find((option) => option.description?.trim())?.description || "";
-    const presentationChoices = selectedTierOptions.map((option) => `<article class="catalog-card package-presentation-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(catalogFileUrl(option))}" type="button"><span><img src="${escapeHtml(catalogFileUrl(option))}" alt="${escapeHtml(formatLabels[option.photo_presentation] || option.name)}"></span></button><h3>${escapeHtml(formatLabels[option.photo_presentation] || option.name)}</h3><p class="muted">Sin costo adicional</p><button class="btn btn-primary" data-select-catalog="package_images:${option.id}">Elegir esta opción</button></article>`).join("");
+    const presentationChoices = selectedTierOptions.map((option) => `<article class="catalog-card package-presentation-card">${renderCatalogPreview(option, formatLabels[option.photo_presentation] || option.name)}<h3>${escapeHtml(formatLabels[option.photo_presentation] || option.name)}</h3><p class="muted">Sin costo adicional</p><button class="btn btn-primary" data-select-catalog="package_images:${option.id}">Elegir esta opción</button></article>`).join("");
     const validCatalog = tiers.every((tier) => {
       const options = packageOptions.filter((option) => option.package_tier === tier);
       return options.length === 2 && new Set(options.map((option) => option.photo_presentation)).size === 2 && options.every((option) => Number(option.price) === Number(options[0].price));
     });
     const legacyCatalog = !packageOptions.length && legacyOptions.length > 0;
-    const legacyCards = legacyOptions.map((option) => `<article class="catalog-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(catalogFileUrl(option))}" type="button"><span><img src="${escapeHtml(catalogFileUrl(option))}" alt="${escapeHtml(option.name)}"></span></button><h3>${escapeHtml(option.name)}</h3><p class="muted">${formatMoney(option.price)}</p><button class="btn btn-primary" data-select-catalog="package_images:${option.id}">Elegir paquete</button></article>`).join("");
+    const legacyCards = legacyOptions.map((option) => `<article class="catalog-card">${renderCatalogPreview(option)}<h3>${escapeHtml(option.name)}</h3><p class="muted">${formatMoney(option.price)}</p><button class="btn btn-primary" data-select-catalog="package_images:${option.id}">Elegir paquete</button></article>`).join("");
     const selectedTierPrice = selectedTierOptions[0]?.price;
     const packageStep = selectedPackageTier
       ? `<section class="catalog-section"><div class="package-selected-summary"><div><h2>${escapeHtml(tierLabels[selectedPackageTier])} · ${selectedTierPrice == null ? "Precio pendiente" : formatMoney(selectedTierPrice)}</h2>${selectedTierDescription ? `<p class="package-tier-description">${escapeHtml(selectedTierDescription)}</p>` : ""}</div><button class="btn" type="button" data-back-package-tiers>Elegir otro paquete</button></div><h3>Ahora elija la presentación de las fotos</h3><div class="catalog-grid">${presentationChoices}</div></section>`
@@ -217,7 +228,7 @@ function renderCatalogSelection() {
   content.innerHTML = `
     <h1 class="approval-title">${title}</h1>
     <p class="muted">${escapeHtml(school?.school_name || client.name)} · ${escapeHtml(group?.group_name || "")} · ${escapeHtml(job.title)}</p>
-    <div class="catalog-grid">${catalogOptions.length ? catalogOptions.map((option) => `<article class="catalog-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(catalogFileUrl(option))}" type="button"><span><img src="${escapeHtml(catalogFileUrl(option))}" alt="${escapeHtml(option.name)}"></span></button><div><h3>${escapeHtml(option.name)}</h3>${option.price != null ? `<p class="muted">${formatMoney(option.price)}</p>` : ""}${option.description ? `<p>${escapeHtml(option.description)}</p>` : ""}</div><button class="btn btn-primary" data-select-catalog="${option.table}:${option.id}">Elegir esta opción</button></article>`).join("") : `<div class="empty-state">No hay opciones disponibles para este catálogo.</div>`}</div>
+    <div class="catalog-grid">${catalogOptions.length ? catalogOptions.map((option) => `<article class="catalog-card">${renderCatalogPreview(option)}<div><h3>${escapeHtml(option.name)}</h3>${option.price != null ? `<p class="muted">${formatMoney(option.price)}</p>` : ""}${option.description ? `<p>${escapeHtml(option.description)}</p>` : ""}</div><button class="btn btn-primary" data-select-catalog="${option.table}:${option.id}">Elegir esta opción</button></article>`).join("") : `<div class="empty-state">No hay opciones disponibles para este catálogo.</div>`}</div>
     <div class="form-group"><label>${notesLabel}</label><textarea id="catalogClientNotes" class="textarea" placeholder="${notesPlaceholder}"></textarea></div>
     `;
 }
@@ -226,15 +237,13 @@ function renderSchoolCatalog() {
   const { job, client, school_profile: school, school_group: group } = printItemData;
   const catalogSection = (kind, title, options, selectedId) => `<section class="catalog-section"><div class="page-header"><h2>${title}</h2><span class="badge">${selectedId ? "Selección guardada" : "Pendiente de elegir"}</span></div><div class="catalog-grid">${options.length ? options.map((option) => {
     const chosen = option.id === selectedId;
-    const url = catalogFileUrl(option);
-    return `<article class="catalog-card"><button class="catalog-preview-large" data-open-url="${escapeHtml(url)}" type="button"><span><img src="${escapeHtml(url)}" alt="${escapeHtml(option.name)}"></span></button><div><h3>${escapeHtml(option.name)}</h3></div>${chosen ? `<span class="badge badge-success">Seleccionado</span>` : `<button class="btn btn-primary" data-select-school-catalog="${kind}:${option.id}">Elegir este diseño</button>`}</article>`;
+    return `<article class="catalog-card">${renderCatalogPreview(option)}<div><h3>${escapeHtml(option.name)}</h3></div>${chosen ? `<span class="badge badge-success">Seleccionado</span>` : `<button class="btn btn-primary" data-select-school-catalog="${kind}:${option.id}">Elegir este diseño</button>`}</article>`;
   }).join("") : `<div class="empty-state">No hay diseños disponibles para este nivel escolar.</div>`}</div></section>`;
   const bothSelected = Boolean(schoolCatalog.diploma_selected_id && schoolCatalog.folder_selected_id);
   const selectedSummary = (title, options, selectedId) => {
     const selected = options.find((option) => option.id === selectedId);
     if (!selected) return "";
-    const url = catalogFileUrl(selected);
-    return `<article class="catalog-card"><div class="catalog-preview-large"><span><img src="${escapeHtml(url)}" alt="${escapeHtml(selected.name)}"></span></div><h3>${escapeHtml(title)}: ${escapeHtml(selected.name)}</h3></article>`;
+    return `<article class="catalog-card">${renderCatalogPreview(selected)}<h3>${escapeHtml(title)}: ${escapeHtml(selected.name)}</h3></article>`;
   };
   const hasSelection = Boolean(schoolCatalog.diploma_selected_id || schoolCatalog.folder_selected_id);
   const groupSummary = group ? `<h2>Resumen del grupo</h2><div class="grid">
@@ -322,7 +331,7 @@ async function saveCatalogSelection(optionTable, optionId, packageQuantity = nul
   const selectedOption = selectedCatalogOption(optionId);
   const photoFormatLabel = selectedOption?.photo_presentation === "BASTIDOR" ? "Foto individual" : selectedOption?.photo_presentation === "GROUP_INDIVIDUAL" ? "Foto grupal" : data.photo_format === "GROUP" ? "Foto grupal" : data.photo_format === "INDIVIDUAL" ? "Foto individual" : "";
   const selectedPackageImage = optionTable === "package_images"
-    ? `<div class="selected-package-preview"><img src="${escapeHtml(catalogFileUrl({ table: optionTable, id: optionId }))}" alt="${escapeHtml(data.selected_name || "Paquete seleccionado")}"></div>`
+    ? `<div class="selected-package-preview">${renderCatalogPreview({ table: optionTable, id: optionId, name: data.selected_name || "Paquete seleccionado" })}</div>`
     : "";
   content.innerHTML = `<div class="alert alert-success"><h1>Selección guardada.</h1><p>Gracias. Clarisa recibirá su selección para continuar con el pedido.</p>${selectedPackageImage}<p><strong>Selección:</strong> ${escapeHtml(data.selected_name || "")}${photoFormatLabel ? ` · ${photoFormatLabel}` : ""}</p>${data.package_quantity ? `<p><strong>Cantidad:</strong> ${data.package_quantity}<br><strong>Total:</strong> ${formatMoney(data.price || 0)}</p>` : ""}</div>`;
 }
@@ -376,6 +385,12 @@ async function load() {
   approvalData = data;
   render();
 }
+
+content.addEventListener("error", (event) => {
+  if (!event.target.matches(".approval-image-link img")) return;
+  event.target.hidden = true;
+  event.target.nextElementSibling.hidden = false;
+}, true);
 
 document.addEventListener("click", (event) => {
   const openButton = event.target.closest("[data-open-url]");

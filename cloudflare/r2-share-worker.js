@@ -11,7 +11,7 @@ function html(body, status = 200) {
     main{max-width:1100px;margin:0 auto;padding:24px}
     .top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:18px}
     h1{font-size:1.6rem;margin:0}.muted{color:#667085}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-    .item{background:white;border:1px solid #d8dee5;border-radius:8px;padding:12px}.item img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:#eef4f3}
+    .item{background:white;border:1px solid #d8dee5;border-radius:8px;padding:12px}.item a.preview{display:block;width:fit-content;max-width:100%;border-radius:6px;overflow:hidden}.item img{display:block;max-width:100%;height:auto;object-fit:contain}
     a.button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 12px;border-radius:8px;background:#2f6f73;color:white;text-decoration:none}
     .alert{background:white;border:1px solid #d8dee5;border-radius:8px;padding:18px;margin-top:18px}
   </style></head><body><main>${body}</main></body></html>`, {
@@ -332,7 +332,7 @@ async function handleCatalogUpload(request, env) {
   });
 }
 
-async function handleAdminGetCatalogFile(request, env, table, fileId) {
+async function handleAdminGetCatalogFile(request, env, table, fileId, thumbnail = false) {
   const allowedTables = new Set(["package_images", "diploma_templates", "folder_templates"]);
   if (!allowedTables.has(table)) return jsonError("Catálogo inválido.", 400);
 
@@ -350,7 +350,27 @@ async function handleAdminGetCatalogFile(request, env, table, fileId) {
   );
   const file = files[0];
   if (!file) return jsonError("Archivo no encontrado.", 404);
+  if (thumbnail) return streamCatalogThumbnail(env, file);
   return streamFile(env, file, url.searchParams.get("download") === "1");
+}
+
+async function streamCatalogThumbnail(env, file) {
+  if (!env.IMAGES) return jsonError("Miniaturas no configuradas.", 503);
+  const object = await env.PHOTO_BUCKET.get(file.r2_key);
+  if (!object) return jsonError("Archivo no encontrado en R2.", 404);
+  try {
+    const result = await env.IMAGES.input(object.body)
+      .transform({ width: 360, height: 360, fit: "scale-down" })
+      .output({ format: "image/webp", quality: 72, anim: false });
+    return result.response({ headers: corsHeaders({
+      "cache-control": "private, max-age=300",
+      "vary": "Authorization",
+      "x-content-type-options": "nosniff"
+    }) });
+  } catch (error) {
+    console.error("Catalog thumbnail transform failed", error);
+    return jsonError("No se pudo generar la miniatura.", 502);
+  }
 }
 
 async function handleToggleCatalogTemplate(request, env, table, fileId) {
@@ -402,7 +422,7 @@ async function handleDeletePackageImage(request, env, imageId) {
   });
 }
 
-async function handlePublicCatalogFile(request, env, table, fileId) {
+async function handlePublicCatalogFile(request, env, table, fileId, thumbnail = false) {
   const allowedTables = new Set(["package_images", "diploma_templates", "folder_templates"]);
   if (!allowedTables.has(table)) return jsonError("Catálogo inválido.", 400);
 
@@ -422,10 +442,10 @@ async function handlePublicCatalogFile(request, env, table, fileId) {
   );
   const file = files[0];
   if (!file) return jsonError("Archivo no encontrado.", 404);
-  return streamFile(env, file, false);
+  return thumbnail ? streamCatalogThumbnail(env, file) : streamFile(env, file, false);
 }
 
-async function handlePublicPrintItemFile(request, env, fileId) {
+async function handlePublicPrintItemFile(request, env, fileId, thumbnail = false) {
   const url = new URL(request.url);
   const token = url.searchParams.get("item_token") || "";
   if (!token) return jsonError("Falta token.", 400);
@@ -443,7 +463,7 @@ async function handlePublicPrintItemFile(request, env, fileId) {
   );
   const file = files[0];
   if (!file || file.print_item_id !== item.id) return jsonError("Archivo no disponible para esta pieza.", 404);
-  return streamFile(env, file, false);
+  return thumbnail ? streamCatalogThumbnail(env, file) : streamFile(env, file, false);
 }
 
 async function handleAdminGetFile(request, env, fileId) {
@@ -491,8 +511,12 @@ async function renderPreview(request, env, token) {
   const share = await getShare(env, token);
   if (!share || share.link_type !== "TEACHER_PREVIEW") return html(`<div class="alert"><h1>Link no disponible</h1><p>Este link expiró, fue revocado o no existe.</p></div>`, 404);
   const files = await getFiles(env, share);
-  const url = new URL(request.url);
-  const items = files.map((file) => `<article class="item"><img src="${url.origin}/file/${file.id}?token=${encodeURIComponent(token)}" alt="${safeText(file.file_name)}"><p><strong>${safeText(file.file_name)}</strong><br><span class="muted">${formatFileSize(file.size_bytes)}</span></p></article>`).join("");
+  const items = files.map((file) => {
+    const suffix = `/${encodeURIComponent(file.id)}?token=${encodeURIComponent(token)}`;
+    const label = safeText(file.file_name);
+    const isPdf = file.content_type === "application/pdf" || /\.pdf$/i.test(file.file_name || "");
+    return `<article class="item"><a class="preview" href="/file${suffix}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${label}">${isPdf ? "Abrir PDF" : `<img src="/file-thumbnail${suffix}" alt="${label}" loading="lazy" decoding="async">`}</a><p><strong>${label}</strong><br><span class="muted">${formatFileSize(file.size_bytes)}</span></p></article>`;
+  }).join("");
   return html(`<div class="top"><div><h1>Preview de fotos</h1><p class="muted">Clarisa Rojas Fotografia</p></div></div>${items ? `<section class="grid">${items}</section>` : `<div class="alert">No hay previews registrados.</div>`}`);
 }
 
@@ -518,12 +542,13 @@ async function streamFile(env, file, forceDownload) {
   return new Response(object.body, { headers });
 }
 
-async function handleFile(request, env, token, fileId) {
+async function handleFile(request, env, token, fileId, thumbnail = false) {
   const share = await getShare(env, token);
-  if (!share) return jsonError("Link no disponible.", 404);
+  if (!share || (thumbnail && share.link_type !== "TEACHER_PREVIEW")) return jsonError("Link no disponible.", 404);
   const files = await getFiles(env, share);
   const file = files.find((item) => item.id === fileId);
   if (!file) return jsonError("Archivo no permitido para este link.", 403);
+  if (thumbnail) return streamCatalogThumbnail(env, file);
   const forceDownload = new URL(request.url).searchParams.get("download") === "1" || share.link_type === "PRINT_DOWNLOAD";
   return streamFile(env, file, forceDownload);
 }
@@ -546,6 +571,10 @@ export default {
       if (url.pathname.startsWith("/admin/catalog/folder_templates/") && request.method === "PATCH") return handleToggleCatalogTemplate(request, env, "folder_templates", url.pathname.split("/").pop());
       if (url.pathname.startsWith("/admin/catalog/diploma_templates/") && request.method === "DELETE") return handleDeleteCatalogTemplate(request, env, "diploma_templates", url.pathname.split("/").pop());
       if (url.pathname.startsWith("/admin/catalog/folder_templates/") && request.method === "DELETE") return handleDeleteCatalogTemplate(request, env, "folder_templates", url.pathname.split("/").pop());
+      const thumbnailMatch = url.pathname.match(/^\/admin\/catalog-thumbnail\/(package_images|diploma_templates|folder_templates)\/([^/]+)$/);
+      if (thumbnailMatch && request.method === "GET") {
+        return await handleAdminGetCatalogFile(request, env, thumbnailMatch[1], thumbnailMatch[2], true);
+      }
       if (url.pathname.startsWith("/admin/catalog/") && request.method === "GET") {
         const [, , , table, fileId] = url.pathname.split("/");
         return handleAdminGetCatalogFile(request, env, table, fileId);
@@ -554,6 +583,10 @@ export default {
         const [, , table, fileId] = url.pathname.split("/");
         return handlePublicCatalogFile(request, env, table, fileId);
       }
+      const publicThumb = url.pathname.match(/^\/catalog-thumbnail\/(package_images|diploma_templates|folder_templates)\/([^/]+)$/);
+      if (publicThumb && request.method === "GET") return await handlePublicCatalogFile(request, env, publicThumb[1], publicThumb[2], true);
+      const itemThumb = url.pathname.match(/^\/print-item-thumbnail\/([^/]+)$/);
+      if (itemThumb && request.method === "GET") return await handlePublicPrintItemFile(request, env, itemThumb[1], true);
       if (url.pathname.startsWith("/print-item-file/") && request.method === "GET") return handlePublicPrintItemFile(request, env, url.pathname.split("/").pop());
       if (url.pathname.startsWith("/admin/files/") && request.method === "GET") return handleAdminGetFile(request, env, url.pathname.split("/").pop());
       if (url.pathname.startsWith("/admin/files/") && request.method === "DELETE") return handleAdminDeleteFile(request, env, url.pathname.split("/").pop());
@@ -561,6 +594,8 @@ export default {
       if (!token) return html(`<div class="alert"><h1>Falta token</h1><p>Abra el link completo que recibió.</p></div>`, 400);
       if (url.pathname === "/preview") return renderPreview(request, env, token);
       if (url.pathname === "/download") return renderDownload(request, env, token);
+      const shareThumb = url.pathname.match(/^\/file-thumbnail\/([^/]+)$/);
+      if (shareThumb && request.method === "GET") return await handleFile(request, env, token, shareThumb[1], true);
       if (url.pathname.startsWith("/file/")) return handleFile(request, env, token, url.pathname.split("/").pop());
       return html(`<div class="alert"><h1>Link no encontrado</h1></div>`, 404);
     } catch (error) {

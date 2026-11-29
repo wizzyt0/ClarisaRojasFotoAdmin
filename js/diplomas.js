@@ -1,6 +1,7 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
 import { supabase } from "./supabase.js";
 import { deleteDiplomaTemplate, getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates, updateDiplomaTemplate, uploadDiplomaTemplate, uploadFolderTemplate } from "./catalog.js";
+import { getAuthorizedR2ObjectUrl } from "./r2-files.js";
 import { bindFileDropzone, escapeHtml, showToast } from "./utils.js";
 import { formatDateTime } from "./formatters.js";
 
@@ -42,28 +43,30 @@ bindFileDropzone(document.querySelector("#catalogDesignDropzone"), form.file, as
 
 function render() {
   document.querySelector("#diplomaTemplates").innerHTML = `
-    <section class="catalog-section"><div class="page-header"><h2>Diplomas</h2></div>${renderCatalogGroup(templates, "diploma_templates", "DIPLOMA")}</section>
-    <section class="catalog-section"><div class="page-header"><h2>Carpetas</h2></div>${renderCatalogGroup(folderTemplates, "folder_templates", "CARPETA")}</section>
+    <section class="catalog-section"><div class="page-header"><h2>Diplomas</h2></div>${renderCatalogGroup(templates, "diploma_templates")}</section>
+    <section class="catalog-section"><div class="page-header"><h2>Carpetas</h2></div>${renderCatalogGroup(folderTemplates, "folder_templates")}</section>
   `;
   hydrateThumbs();
 }
 
-function renderCatalogGroup(rows, table, label) {
+function renderCatalogGroup(rows, table) {
   return `
-    ${renderSection("Preescolar / Kinder", "KINDER", rows, table, label)}
-    ${renderSection("Primaria", "PRIMARY", rows, table, label)}
-    ${renderSection("Sin nivel asignado", "", rows, table, label)}
+    ${renderSection("Preescolar / Kinder", "KINDER", rows, table)}
+    ${renderSection("Primaria", "PRIMARY", rows, table)}
+    ${renderSection("Sin nivel asignado", "", rows, table)}
   `;
 }
 
-function renderSection(title, schoolLevel, sourceRows, table, label) {
+function renderSection(title, schoolLevel, sourceRows, table) {
   const rows = schoolLevel ? sourceRows.filter((template) => template.school_level === schoolLevel) : sourceRows.filter((template) => !template.school_level || !["KINDER", "PRIMARY"].includes(template.school_level));
-  return `<section class="catalog-subsection"><div class="page-header"><h3>${title}</h3><span class="badge">${rows.length}</span></div>${rows.length ? `<div class="catalog-grid">${rows.map((template) => renderTemplateCard(template, table, label)).join("")}</div>` : `<div class="empty-state">No hay diseños en esta sección.</div>`}</section>`;
+  return `<section class="catalog-subsection"><div class="page-header"><h3>${title}</h3><span class="badge">${rows.length}</span></div>${rows.length ? `<div class="catalog-grid">${rows.map((template) => renderTemplateCard(template, table)).join("")}</div>` : `<div class="empty-state">No hay diseños en esta sección.</div>`}</section>`;
 }
 
-function renderTemplateCard(template, table, label) {
+function renderTemplateCard(template, table) {
+  const isPdf = template.content_type === "application/pdf" || /\.pdf$/i.test(template.file_name || "");
+  const preview = `<button class="catalog-preview-large design-catalog-preview" data-open-catalog-file="${table}:${template.id}" type="button" aria-label="Ver ${escapeHtml(template.name)}"><span role="status"${isPdf ? "" : ` data-catalog-thumb="${table}:${template.id}"`}>${isPdf ? "PDF" : "Cargando…"}</span></button>`;
   if (!canManage) {
-    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)}</p><button class="catalog-preview-large" data-open-catalog-file="${table}:${template.id}" type="button" aria-label="Ver preview de ${escapeHtml(template.name)}"><span data-catalog-thumb="${table}:${template.id}">${label}</span></button></article>`;
+    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)}</p>${preview}</article>`;
   }
   const canvaUrl = safeCanvaUrl(template.canva_url);
   if (table === "diploma_templates") {
@@ -73,23 +76,76 @@ function renderTemplateCard(template, table, label) {
       : canvaUrl
         ? `<a class="btn btn-secondary" href="${escapeHtml(canvaUrl)}" target="_blank" rel="noopener">Abrir Canva</a><button class="btn" type="button" data-edit-canva="${template.id}">Editar link</button>`
         : `<input class="input" type="url" data-canva-url="${template.id}" placeholder="https://www.canva.com/design/..." required><button class="btn" type="button" data-save-canva="${template.id}">Guardar link</button>`;
-    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><button class="catalog-preview-large" data-open-catalog-file="${table}:${template.id}" type="button"><span data-catalog-thumb="${table}:${template.id}">DIPLOMA</span></button><div class="actions">${canvaAction}<button class="btn btn-danger" data-delete-template="${template.id}" data-table="${table}">Eliminar</button></div></article>`;
+    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3>${preview}<div class="actions">${canvaAction}<button class="btn btn-danger" data-delete-template="${template.id}" data-table="${table}">Eliminar</button></div></article>`;
   }
   const deleteButton = `<button class="btn btn-danger" data-delete-template="${template.id}" data-table="${table}">Eliminar</button>`;
-  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)} · ${escapeHtml(template.file_name)} · ${formatDateTime(template.created_at)}</p></div><span class="badge">${template.is_active ? "Activo" : "Inactivo"}</span></div><button class="catalog-preview-large" data-open-catalog-file="${table}:${template.id}" type="button"><span data-catalog-thumb="${table}:${template.id}">${label}</span></button><div class="actions"><button class="btn" data-open-catalog-file="${table}:${template.id}">Abrir</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="KINDER">Mover a preescolar</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="PRIMARY">Mover a primaria</button><button class="btn ${template.is_active ? "btn-danger" : ""}" data-toggle-template="${template.id}" data-table="${table}" data-active="${template.is_active ? "false" : "true"}">${template.is_active ? "Desactivar" : "Activar"}</button>${deleteButton}</div></article>`;
+  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)} · ${escapeHtml(template.file_name)} · ${formatDateTime(template.created_at)}</p></div><span class="badge">${template.is_active ? "Activo" : "Inactivo"}</span></div>${preview}<div class="actions"><button class="btn" data-open-catalog-file="${table}:${template.id}">Abrir</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="KINDER">Mover a preescolar</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="PRIMARY">Mover a primaria</button><button class="btn ${template.is_active ? "btn-danger" : ""}" data-toggle-template="${template.id}" data-table="${table}" data-active="${template.is_active ? "false" : "true"}">${template.is_active ? "Desactivar" : "Activar"}</button>${deleteButton}</div></article>`;
 }
 
-async function hydrateThumbs() {
-  const thumbs = Array.from(document.querySelectorAll("[data-catalog-thumb]"));
-  await Promise.all(thumbs.map(async (thumb) => {
-    const [table, fileId] = thumb.dataset.catalogThumb.split(":");
-    try {
-      const url = await getCatalogFileUrl(table, fileId);
-      thumb.innerHTML = `<img src="${escapeHtml(url)}" alt="">`;
-    } catch {
-      thumb.textContent = "DIPLOMA";
+const pendingThumbs = new Map();
+const thumbObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries, observer) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    observer.unobserve(target);
+    if (target.isConnected) loadThumb(target);
+  }
+}, { rootMargin: "160px" }) : null;
+
+function hydrateThumbs() {
+  thumbObserver?.disconnect();
+  document.querySelectorAll("[data-catalog-thumb]").forEach((thumb) => {
+    if (thumbObserver) thumbObserver.observe(thumb);
+    else loadThumb(thumb);
+  });
+}
+
+async function loadThumb(thumb) {
+  const key = thumb.dataset.catalogThumb;
+  const [table, fileId] = key.split(":");
+  if (!pendingThumbs.has(key)) {
+    pendingThumbs.set(key, getAuthorizedR2ObjectUrl(`/admin/catalog-thumbnail/${table}/${encodeURIComponent(fileId)}`)
+      .finally(() => pendingThumbs.delete(key)));
+  }
+  try {
+    const image = new Image();
+    image.alt = "";
+    image.src = await pendingThumbs.get(key);
+    await image.decode();
+    thumb.parentElement.style.setProperty("--design-preview-ratio", `${image.naturalWidth} / ${image.naturalHeight}`);
+    thumb.replaceChildren(image);
+  } catch {
+    thumb.textContent = "No cargó";
+    thumb.dataset.failed = "";
+  }
+}
+
+let previewRequest = 0;
+async function openDesign(table, fileId) {
+  const dialog = document.querySelector("#designPreviewDialog");
+  const body = document.querySelector("#designPreviewBody");
+  const request = ++previewRequest;
+  const template = (table === "diploma_templates" ? templates : folderTemplates).find((item) => item.id === fileId);
+  const isPdf = template?.content_type === "application/pdf" || /\.pdf$/i.test(template?.file_name || "");
+  body.textContent = "Cargando original…";
+  dialog.showModal();
+  try {
+    const url = await getCatalogFileUrl(table, fileId);
+    const content = isPdf ? document.createElement("a") : new Image();
+    if (isPdf) {
+      content.textContent = "Ver PDF original";
+      content.className = "btn";
+      content.href = url;
+      content.target = "_blank";
+      content.rel = "noopener";
+    } else {
+      content.alt = template?.name || "Diseño";
+      content.src = url;
+      await content.decode();
     }
-  }));
+    if (dialog.open && request === previewRequest) body.replaceChildren(content);
+  } catch {
+    if (dialog.open && request === previewRequest) body.textContent = "No se pudo cargar el original.";
+  }
 }
 
 async function load() {
@@ -115,7 +171,7 @@ document.addEventListener("click", async (event) => {
   if (event.target.matches("[data-close-modal]")) modal.classList.add("hidden");
   if (openButton) {
     const [table, fileId] = openButton.dataset.openCatalogFile.split(":");
-    window.open(await getCatalogFileUrl(table, fileId), "_blank", "noopener");
+    openDesign(table, fileId);
   }
   if (event.target.dataset.toggleTemplate) {
     await updateDiplomaTemplate(event.target.dataset.toggleTemplate, { is_active: event.target.dataset.active === "true" }, event.target.dataset.table);

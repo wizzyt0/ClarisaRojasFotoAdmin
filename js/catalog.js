@@ -97,6 +97,10 @@ export async function getCatalogFileUrl(table, fileId) {
   return getAuthorizedR2ObjectUrl(`/admin/catalog/${table}/${encodeURIComponent(fileId)}`);
 }
 
+export function getPackageThumbnailUrl(fileId) {
+  return getAuthorizedR2ObjectUrl(`/admin/catalog-thumbnail/package_images/${encodeURIComponent(fileId)}`);
+}
+
 export async function updateDiplomaTemplate(templateId, payload, table = "diploma_templates") {
   const response = await fetch(`${APP_CONFIG.r2WorkerUrl.replace(/\/$/, "")}/admin/catalog/${table}/${templateId}`, {
     method: "PATCH",

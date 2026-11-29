@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paquetes | Clarisa Rojas Fotografia</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261019-package-image-delete">
+  <link rel="stylesheet" href="css/styles.css?v=20261128-package-thumb-ratio">
 </head>
 <body>
   <div class="app-shell">
@@ -23,6 +23,13 @@
     </main>
   </div>
   <div id="packageModal" class="modal hidden"><div class="modal-content"><div class="page-header"><h2 id="packageModalTitle">Paquete</h2><button class="btn" data-close-modal>Cerrar</button></div><form id="packageForm"></form></div></div>
-  <script type="module" src="js/packages.js?v=20261119-assistant-role"></script>
+  <dialog id="packagePhotoDialog" class="package-photo-dialog" aria-labelledby="packagePhotoTitle">
+    <div class="page-header">
+      <h2 id="packagePhotoTitle">Imagen del paquete</h2>
+      <form method="dialog"><button class="btn">Cerrar</button></form>
+    </div>
+    <div id="packagePhotoBody" class="package-photo-body" role="status"></div>
+  </dialog>
+  <script type="module" src="js/packages.js?v=20261128-package-thumb-ratio"></script>
 </body>
 </html>

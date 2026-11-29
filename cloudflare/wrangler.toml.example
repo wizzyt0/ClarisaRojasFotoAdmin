@@ -7,6 +7,9 @@ crons = ["0 */8 * * *"]
 
 routes = []
 
+[images]
+binding = "IMAGES"
+
 [[r2_buckets]]
 binding = "PHOTO_BUCKET"
 bucket_name = "clarisa-fotos"
