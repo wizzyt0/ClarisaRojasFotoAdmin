@@ -23,7 +23,7 @@ for (const file of jsFiles) {
 
   const source = readFileSync(file, "utf8");
   for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
-    const imported = resolve(dirname(file), match[1]);
+    const imported = resolve(dirname(file), match[1].split(/[?#]/)[0]);
     const candidates = [imported, `${imported}.js`, resolve(imported, "index.js")];
     if (!candidates.some(existsSync)) errors.push(`Import local roto: ${relative(root, file)} → ${match[1]}`);
   }

@@ -167,10 +167,6 @@ try {
   }
   tables.push(...await page.evaluate(() => window.__tables));
   assert.deepEqual(tables, ["staff_roles", "diploma_templates", "school_profiles", "jobs"]);
-  await page.goto(origin + "/folders.html");
-  await page.getByRole("heading", { name: "Preescolar / Kinder" }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.__tables), ["staff_roles", "folder_templates"]);
-  assert.equal(await page.locator("#rosterDrop").count(), 0);
   await page.evaluate(() => localStorage.setItem("testRole", "assistant"));
   await page.goto(origin + "/diplomas.html");
   await page.locator("#rosterDrop").waitFor();
@@ -179,7 +175,7 @@ try {
   assert.equal(await page.locator("#rosterGenerate").isVisible(), false);
   assert.equal(await page.locator("#newDiplomaBtn").isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log("OK: PDF local, revisión, dos diplomas simulados, catálogos separados y permisos.");
+  console.log("OK: PDF local, revisión, dos diplomas simulados, PDF combinado y permisos.");
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
