@@ -1,6 +1,8 @@
 import { supabase } from "./supabase.js";
-import { readDiplomaRoster } from "./diploma-pdf.js";
+import { mergeDiplomaPdfs, readDiplomaRoster } from "./diploma-pdf.js?v=20261130-print-batch";
 import { diplomaName } from "./diploma-roster.js";
+
+const nameLength = (name) => Array.from(name.trim().normalize("NFC")).length;
 
 export function canvaDesignId(value) {
   try {
@@ -60,8 +62,12 @@ async function callCanva(action, data = {}) {
     body: JSON.stringify({ action, ...data }),
     signal: AbortSignal.timeout(25000)
   });
+  if (action === "export_pdf" && response.ok && response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+    return new Uint8Array(await response.arrayBuffer());
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || "No se pudo conectar con el servicio de Canva.");
+  if (action === "export_pdf") throw new Error("Canva no devolvió un PDF.");
   return result;
 }
 
@@ -77,7 +83,9 @@ export function initDiplomaWorkflow({ canGenerate }) {
   const visibleCount = get("rosterVisibleCount"), visibleStatus = get("rosterVisibleStatus");
   const authLink = get("rosterAuthLink"), connect = get("rosterConnect");
   const changeDesign = get("rosterChangeDesign"), selectAll = get("rosterSelectAll");
+  const editTemplate = get("rosterEditTemplate");
   const connectionStatus = get("rosterConnectionStatus");
+  const download = get("rosterDownloadPdf"), pdfStatus = get("rosterPdfStatus");
   let selectedRows = [];
   let busy = false;
   let loading = 0;
@@ -87,6 +95,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
 
   function toggleDesignGallery(collapsed) {
     changeDesign.hidden = !collapsed;
+    editTemplate.hidden = !collapsed;
     get("rosterDesignSearchControls").hidden = get("rosterDirectDesign").hidden = designStatus.hidden = collapsed;
     moreDesigns.hidden = collapsed || !designContinuation;
     designOptions.classList.toggle("is-compact", collapsed);
@@ -98,6 +107,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
   function selectDesign(id) {
     design.value = id;
     designUrl.value = "";
+    editTemplate.href = `https://www.canva.com/design/${id}/edit`;
     designOptions.querySelectorAll("[data-design-id]").forEach((card) => {
       const selected = card.dataset.designId === id;
       card.setAttribute("aria-checked", String(selected));
@@ -212,6 +222,12 @@ export function initDiplomaWorkflow({ canGenerate }) {
     selectAll.indeterminate = included > 0 && included < eligible.length;
     visibleStatus.textContent = `Se muestran ${visible} de ${selectedRows.length}; ${included} incluidos en el lote.`;
   }
+
+  function reorderRows() {
+    selectedRows.sort((a, b) => nameLength(b.input.value) - nameLength(a.input.value) || a.index - b.index);
+    rows.append(...selectedRows.map(({ element }) => element));
+    updateVisibleRows();
+  }
   selectAll.addEventListener("change", () => {
     for (const row of selectedRows) {
       if (row.state !== "new") continue;
@@ -283,12 +299,12 @@ export function initDiplomaWorkflow({ canGenerate }) {
   get("diplomaWorkflow").hidden = false;
   get("rosterCanvaControls").hidden = !canGenerate;
 
-  function buildRow(student, index) {
+  function buildRow(student, position) {
     const tr = rows.insertRow();
-    tr.hidden = index >= 5;
+    tr.hidden = position >= 5;
     const included = document.createElement("input");
     included.type = "checkbox";
-    included.checked = index < 5;
+    included.checked = position < 5;
     included.setAttribute("aria-label", `Incluir fila ${student.number}`);
     tr.insertCell().append(included);
     const input = document.createElement("input");
@@ -301,15 +317,20 @@ export function initDiplomaWorkflow({ canGenerate }) {
     input.setAttribute("autocorrect", "off");
     input.setAttribute("aria-label", `Alumno de la fila ${student.number}`);
     included.addEventListener("change", () => { input.required = included.checked; updateVisibleRows(); });
+    input.addEventListener("change", reorderRows);
     tr.insertCell().append(input);
     const original = document.createElement("button");
     original.type = "button";
     original.className = "btn";
     original.title = "Usar la escritura exacta del PDF";
     original.textContent = student.original;
-    original.addEventListener("click", () => { input.value = student.original; confirm.checked = false; });
+    original.addEventListener("click", () => {
+      input.value = student.original;
+      confirm.checked = false;
+      reorderRows();
+    });
     tr.insertCell().append(original);
-    return { element: tr, included, input, original, output: tr.insertCell(), state: "new" };
+    return { element: tr, included, input, original, index: student.index, output: tr.insertCell(), state: "new" };
   }
 
   async function load(file) {
@@ -322,6 +343,8 @@ export function initDiplomaWorkflow({ canGenerate }) {
     selectedRows = [];
     confirm.checked = false;
     status.textContent = "";
+    pdfStatus.textContent = "";
+    download.hidden = true;
     school.value = director.value = teacher.value = filledGroupTeacher = "";
     clearTeacherLookup();
     visibleCount.value = "5";
@@ -339,7 +362,8 @@ export function initDiplomaWorkflow({ canGenerate }) {
       if (!roster.students.length) throw new Error("No se encontraron alumnos. Verifica que sea un padrón con texto seleccionable; esta herramienta no usa OCR.");
       school.value = roster.school;
       director.value = roster.director;
-      selectedRows = roster.students.map(buildRow);
+      selectedRows = roster.students.map((student, index) => ({ ...student, index }))
+        .sort((a, b) => nameLength(b.name) - nameLength(a.name)).map(buildRow);
       form.hidden = false;
       get("rosterStatus").textContent = `${selectedRows.length} alumnos para revisar.`;
       updateVisibleRows();
@@ -367,18 +391,13 @@ export function initDiplomaWorkflow({ canGenerate }) {
     connect.disabled = true;
     authLink.hidden = true;
     try {
-      const { connected } = await callCanva("status");
-      if (connected) {
-        connectionStatus.textContent = "Canva está conectado.";
-        if (changeDesign.hidden) await loadCanvaDesigns();
-      } else {
-        const { url } = await callCanva("connect");
-        const authorization = new URL(url);
-        if (authorization.origin !== "https://www.canva.com" || authorization.pathname !== "/api/oauth/authorize") throw new Error("Destino de autorización no válido.");
-        authLink.href = authorization.href;
-        authLink.hidden = false;
-        connectionStatus.textContent = "";
-      }
+      const { url } = await callCanva("connect");
+      const authorization = new URL(url);
+      if (authorization.origin !== "https://www.canva.com" || authorization.pathname !== "/api/oauth/authorize") throw new Error("Destino de autorización no válido.");
+      authLink.href = authorization.href;
+      authLink.hidden = false;
+      connectionStatus.textContent = "";
+      authLink.focus();
     } catch (error) {
       connectionStatus.textContent = error.message;
     } finally {
@@ -402,6 +421,8 @@ export function initDiplomaWorkflow({ canGenerate }) {
       link.rel = "noopener noreferrer";
       link.textContent = "Abrir diploma";
       row.output.replaceChildren(link);
+      if (info.filed === false) row.output.append(" · No se pudo mover a Diplomas generados.");
+      download.hidden = false;
     }
     if (info.state === "pending" || info.state === "unknown") {
       const button = document.createElement("button");
@@ -415,6 +436,51 @@ export function initDiplomaWorkflow({ canGenerate }) {
       row.output.append(" ", button);
     }
   }
+
+  download.addEventListener("click", async () => {
+    if (busy) return;
+    const completed = selectedRows.filter(({ state }) => state === "done");
+    if (!completed.length) return;
+    busy = download.disabled = get("rosterGenerate").disabled = true;
+    try {
+      const files = [];
+      let totalBytes = 0;
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      for (const [offset, row] of completed.entries()) {
+        pdfStatus.textContent = `Preparando PDF: ${offset + 1} de ${completed.length}…`;
+        const started = Date.now();
+        await callCanva("export", { key: row.key });
+        let result;
+        for (let attempt = 0; attempt < 30; attempt++) {
+          result = await callCanva("export_poll", { key: row.key });
+          if (result.state === "done") break;
+          await pause(1500);
+        }
+        if (result?.state !== "done" || !Number.isInteger(result.files) || result.files < 1) {
+          throw new Error("Canva aún no terminó de preparar el PDF. Vuelve a intentar la descarga.");
+        }
+        for (let index = 0; index < result.files; index++) {
+          const file = await callCanva("export_pdf", { key: row.key, index });
+          totalBytes += file.length;
+          if (totalBytes > 100 * 1024 * 1024) throw new Error("El PDF es demasiado grande. Genera lotes más pequeños.");
+          files.push(file);
+        }
+        if (offset + 1 < completed.length) await pause(Math.max(0, 3200 - (Date.now() - started)));
+      }
+      const pdf = await mergeDiplomaPdfs(files);
+      const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "diplomas.pdf";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      pdfStatus.textContent = `PDF descargado con ${completed.length} diplomas creados.`;
+    } catch (error) {
+      pdfStatus.textContent = error.message || "No se pudo descargar el PDF.";
+    } finally {
+      busy = download.disabled = get("rosterGenerate").disabled = false;
+    }
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

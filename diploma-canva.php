@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 const DIPLOMA_FIELDS = ['Alumno', 'Escuela', 'Director', 'Maestro'];
+const TEMPLATE_FOLDER = 'FAHca73-THY';
+const OUTPUT_FOLDER = 'FAHca8P1vpQ';
+// Keep the folder entry as approval, but use the original shared design for Autofill.
+const TEMPLATE_SOURCES = ['DAHca4YEXMQ' => 'DAHYZTYuFwU'];
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -34,6 +38,45 @@ function canva(string $path, string $token, ?array $body = null): array {
     return upstream('https://api.canva.com/rest/v1' . $path,
         ['Authorization: Bearer ' . $token, 'Content-Type: application/json'],
         $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR));
+}
+
+function approvedDesigns(string $token, string $cursor = ''): array {
+    [$status, $response] = canva('/folders/' . TEMPLATE_FOLDER . '/items?' . http_build_query([
+        'limit' => 100, 'item_types' => 'design', 'sort_by' => 'title_ascending',
+        'continuation' => $cursor !== '' ? $cursor : null
+    ], '', '&', PHP_QUERY_RFC3986), $token);
+    if ($status === 401) reply(409, ['message' => 'La conexión con Canva venció. Vuelve a conectarla.']);
+    if ($status === 403) reply(403, ['message' => 'Vuelve a conectar Canva y autoriza la lectura de carpetas.']);
+    if ($status !== 200 || !is_array($response['items'] ?? null)) {
+        reply(502, ['message' => 'No se pudo abrir la carpeta Plantillas de diplomas en Canva.']);
+    }
+    return $response;
+}
+
+function streamDiplomaPdf(string $url): never {
+    if (!preg_match('~^https://export-download\.canva\.com/[^\s]+$~D', $url)) {
+        reply(502, ['message' => 'Canva devolvió una dirección de descarga no reconocida.']);
+    }
+    $data = '';
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$data): int {
+            if (strlen($data) + strlen($chunk) > 24 * 1024 * 1024) return 0;
+            $data .= $chunk;
+            return strlen($chunk);
+        }
+    ]);
+    $ok = curl_exec($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    if (!$ok || $status !== 200 || !str_starts_with($data, '%PDF-')) {
+        reply(502, ['message' => 'No se pudo descargar el PDF exportado por Canva.']);
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename=diploma.pdf');
+    echo $data;
+    exit;
 }
 
 function base64url(string $bytes): string {
@@ -128,7 +171,7 @@ if ($action === 'connect') {
     $query = http_build_query(['response_type' => 'code', 'client_id' => $config['client_id'],
         'redirect_uri' => $config['redirect_uri'], 'state' => $state, 'code_challenge_method' => 'S256',
         'code_challenge' => base64url(hash('sha256', $verifier, true)),
-        'scope' => 'design:content:read design:content:write design:meta:read'], '', '&', PHP_QUERY_RFC3986);
+        'scope' => 'design:content:read design:content:write design:meta:read folder:read folder:write'], '', '&', PHP_QUERY_RFC3986);
     reply(200, ['url' => 'https://www.canva.com/api/oauth/authorize?' . $query]);
 }
 if (!$connected) reply(409, ['message' => 'Conecta Canva (o vuelve a autorizarlo si venció la sesión).']);
@@ -140,33 +183,57 @@ if ($action === 'designs') {
     if (!is_string($query) || strlen($query) > 255 || !is_string($continuation) || strlen($continuation) > 512) {
         reply(400, ['message' => 'La búsqueda o la página solicitada no es válida.']);
     }
-    $params = ['limit' => 50, 'sort_by' => 'modified_descending'];
-    if (trim($query) !== '') $params['query'] = trim($query);
-    if ($continuation !== '') $params['continuation'] = $continuation;
-    [$status, $response] = canva('/designs?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986), $token);
-    if ($status === 401) reply(409, ['message' => 'La conexión con Canva venció. Vuelve a conectarla.']);
-    if ($status === 403) reply(403, ['message' => 'Canva rechazó la lectura de diseños. Revisa que la app tenga el permiso design:meta:read.']);
-    if ($status !== 200 || !is_array($response['items'] ?? null)) {
-        reply(502, ['message' => 'No se pudieron cargar los diseños de Canva. Inténtalo de nuevo.']);
-    }
+    $response = approvedDesigns($token, $continuation);
     $items = [];
     foreach ($response['items'] as $item) {
+        if (($item['type'] ?? '') !== 'design') continue;
+        $item = $item['design'] ?? [];
         $id = $item['id'] ?? '';
+        if (!is_string($id)) continue;
+        if (isset(TEMPLATE_SOURCES[$id])) {
+            $source = TEMPLATE_SOURCES[$id];
+            [$sourceStatus, $sourceResponse] = canva('/designs/' . $source, $token);
+            if ($sourceStatus === 401) reply(409, ['message' => 'La conexión con Canva venció. Vuelve a conectarla.']);
+            if ($sourceStatus !== 200 || ($sourceResponse['design']['id'] ?? '') !== $source) {
+                reply(502, ['message' => 'Canva no pudo abrir la plantilla original. Revisa que la cuenta conectada tenga acceso. No se usó la copia anterior.']);
+            }
+            $item = $sourceResponse['design'];
+            $id = $source;
+        }
         $title = $item['title'] ?? 'Diseño sin título';
         $thumbnail = $item['thumbnail']['url'] ?? '';
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id) || !is_string($title)) continue;
+        if (trim($query) !== '' && preg_match('/' . preg_quote(trim($query), '/') . '/iu', $title) !== 1) continue;
         if (!is_string($thumbnail) || !preg_match('~^https://[a-z0-9.-]+\.canva\.com/[^\s]+$~iD', $thumbnail)) $thumbnail = '';
-        $items[] = ['id' => $id, 'title' => $title, 'thumbnail_url' => $thumbnail];
+        $items[$id] = ['id' => $id, 'title' => $title, 'thumbnail_url' => $thumbnail];
     }
     $next = $response['continuation'] ?? null;
-    reply(200, ['items' => $items, 'continuation' => is_string($next) ? $next : null]);
+    reply(200, ['items' => array_values($items), 'continuation' => is_string($next) ? $next : null]);
 }
 $design = $input['design'] ?? '';
 if (in_array($action, ['prepare', 'create'], true) &&
     (!is_string($design) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $design))) {
     reply(400, ['message' => 'Selecciona un diseño de Canva válido.']);
 }
+if (in_array($action, ['prepare', 'create'], true) && isset(TEMPLATE_SOURCES[$design])) {
+    reply(409, ['message' => 'Esta copia ya no se usa. Pulsa Buscar diseños y selecciona la plantilla original.']);
+}
 if ($action === 'prepare') {
+    $cursor = '';
+    $approved = false;
+    for ($page = 0; $page < 10; $page++) {
+        $folder = approvedDesigns($token, $cursor);
+        foreach ($folder['items'] as $item) {
+            $id = $item['design']['id'] ?? '';
+            if (($item['type'] ?? '') === 'design' && is_string($id) && (TEMPLATE_SOURCES[$id] ?? $id) === $design) {
+                $approved = true;
+                break 2;
+            }
+        }
+        $cursor = $folder['continuation'] ?? '';
+        if (!is_string($cursor) || $cursor === '') break;
+    }
+    if (!$approved) reply(422, ['message' => 'El diseño no está en Plantillas de diplomas.']);
     [$status, $dataset] = canva('/designs/' . $design . '/dataset', $token);
     if ($status !== 200) reply(422, ['message' => 'No se pudo leer la plantilla. Revisa el acceso al diseño en Canva.']);
     foreach (DIPLOMA_FIELDS as $field) {
@@ -177,7 +244,7 @@ if ($action === 'prepare') {
     $_SESSION['designs'][$design] = time() + 900;
     reply(200, ['ready' => true]);
 }
-if (!in_array($action, ['create', 'poll'], true)) reply(400, ['message' => 'Operación no disponible.']);
+if (!in_array($action, ['create', 'poll', 'export', 'export_poll', 'export_pdf'], true)) reply(400, ['message' => 'Operación no disponible.']);
 $key = $input['key'] ?? '';
 if (!is_string($key) || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $key)) {
     reply(400, ['message' => 'Identificador de solicitud no válido.']);
@@ -219,7 +286,43 @@ if ($action === 'create') {
 }
 
 if (!$record) reply(404, ['message' => 'No hay un resultado registrado para esta solicitud.']);
-if ($record['state'] !== 'pending') reply(200, array_intersect_key($record, ['state' => true, 'url' => true]));
+if (str_starts_with($action, 'export')) {
+    if ($record['state'] !== 'done' || empty($record['result_design'])) reply(409, ['message' => 'El diploma todavía no está listo para imprimir.']);
+    if ($action === 'export_pdf') {
+        $index = $input['index'] ?? null;
+        $url = is_int($index) ? ($record['pdf_urls'][$index] ?? null) : null;
+        if (!is_string($url)) reply(409, ['message' => 'La exportación todavía no está lista.']);
+        session_write_close();
+        streamDiplomaPdf($url);
+    }
+    if ($action === 'export') {
+        if (!empty($record['export_id']) && ($record['export_started'] ?? 0) > time() - 82800) reply(200, ['state' => 'pending']);
+        [$status, $response] = canva('/exports', $token, ['design_id' => $record['result_design'], 'format' => ['type' => 'pdf']]);
+        $id = $response['job']['id'] ?? null;
+        if ($status !== 200 || !is_string($id) || $id === '') {
+            reply($status === 429 ? 429 : 502, ['message' => 'Canva no pudo iniciar la exportación. Vuelve a intentar descargar sin regenerar el lote.']);
+        }
+        $_SESSION['jobs'][$key]['export_id'] = $id;
+        $_SESSION['jobs'][$key]['export_started'] = time();
+        unset($_SESSION['jobs'][$key]['pdf_urls']);
+        reply(200, ['state' => 'pending']);
+    }
+    if (empty($record['export_id'])) reply(409, ['message' => 'Primero solicita la exportación del diploma.']);
+    [$status, $response] = canva('/exports/' . rawurlencode($record['export_id']), $token);
+    if ($status !== 200) reply(502, ['message' => 'No se pudo consultar la exportación en Canva.']);
+    $job = $response['job'] ?? [];
+    if (($job['status'] ?? '') === 'failed') {
+        unset($_SESSION['jobs'][$key]['export_id'], $_SESSION['jobs'][$key]['pdf_urls']);
+        reply(422, ['message' => 'Canva no pudo exportar uno de los diplomas.']);
+    }
+    if (($job['status'] ?? '') !== 'success') reply(200, ['state' => 'pending']);
+    $urls = $job['urls'] ?? [];
+    if (!is_array($urls) || !count($urls) || count($urls) > 100) reply(502, ['message' => 'Canva no devolvió un PDF válido.']);
+    $_SESSION['jobs'][$key]['pdf_urls'] = array_values($urls);
+    reply(200, ['state' => 'done', 'files' => count($urls)]);
+}
+$public = ['state' => true, 'url' => true, 'filed' => true];
+if ($record['state'] !== 'pending') reply(200, array_intersect_key($record, $public));
 [$status, $response] = canva('/autofills/' . rawurlencode($record['id']), $token);
 if ($status !== 200) reply(502, ['message' => 'No se pudo consultar el estado. No se volverá a enviar la solicitud.']);
 $job = $response['job'] ?? [];
@@ -228,10 +331,14 @@ if (($job['status'] ?? '') === 'success') {
     $id = $job['result']['design']['id'] ?? '';
     if (is_string($id) && $id !== $record['design'] && preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)) {
         $record['state'] = 'done';
+        $record['result_design'] = $id;
         $record['url'] = 'https://www.canva.com/design/' . $id . '/edit';
+        $_SESSION['jobs'][$key] = $record;
+        [$moveStatus] = canva('/folders/move', $token, ['to_folder_id' => OUTPUT_FOLDER, 'item_id' => $id]);
+        $record['filed'] = $moveStatus >= 200 && $moveStatus < 300;
     } else {
         $record['state'] = 'unknown';
     }
 }
 $_SESSION['jobs'][$key] = $record;
-reply(200, array_intersect_key($record, ['state' => true, 'url' => true]));
+reply(200, array_intersect_key($record, $public));

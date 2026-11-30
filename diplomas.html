@@ -36,10 +36,11 @@
                 <button type="button" class="btn" id="rosterConnect">Conectar Canva</button>
                 <a class="btn" id="rosterAuthLink" target="_blank" rel="noopener noreferrer" hidden>Autorizar en Canva</a>
                 <button type="button" class="btn" id="rosterChangeDesign" hidden>Cambiar diseño</button>
+                <a class="btn" id="rosterEditTemplate" target="_blank" rel="noopener noreferrer" hidden>Editar plantilla en Canva</a>
               </div>
               <p id="rosterConnectionStatus" class="muted" role="status"></p>
               <div class="roster-design-search" id="rosterDesignSearchControls">
-                <label>Buscar entre tus diseños de Canva<input class="input" id="rosterDesignSearch" type="search" maxlength="255" placeholder="Nombre del diseño"></label>
+                <label>Buscar entre las plantillas aprobadas<input class="input" id="rosterDesignSearch" type="search" maxlength="255" placeholder="Nombre del diseño"></label>
                 <button type="button" class="btn" id="rosterLoadCanvaDesigns">Buscar diseños</button>
               </div>
               <p id="rosterDesignStatus" class="muted" role="status" aria-live="polite"></p>
@@ -47,7 +48,7 @@
               <button type="button" class="btn" id="rosterMoreDesigns" hidden>Cargar más diseños</button>
               <input id="rosterDesign" type="hidden" value="">
               <details class="roster-direct-design" id="rosterDirectDesign">
-                <summary>Usar un enlace de Canva directamente</summary>
+                <summary>Usar el enlace de una plantilla aprobada</summary>
                 <label>Enlace completo del editor de Canva<input class="input" id="rosterDesignUrl" type="url" maxlength="2048" placeholder="https://www.canva.com/design/DA…/edit"></label>
               </details>
             </section>
@@ -67,6 +68,8 @@
               <label class="roster-confirm"><input type="checkbox" id="rosterConfirmed" required> Revisé los datos y autorizo enviar a Canva solo el alumno, la escuela, el director y la maestra o maestro.</label>
               <button class="btn btn-primary" id="rosterGenerate" type="submit">Generar lote en Canva</button>
               <p id="rosterCanvaStatus" role="status" aria-live="polite"></p>
+              <button class="btn" id="rosterDownloadPdf" type="button" hidden>Descargar PDF para imprimir</button>
+              <p id="rosterPdfStatus" role="status" aria-live="polite"></p>
             </div>
           </form>
         </section>
@@ -91,6 +94,6 @@
     </div>
     <div id="designPreviewBody" class="package-photo-body" role="status"></div>
   </dialog>
-  <script type="module" src="js/diplomas.js?v=20261130-diploma-picker"></script>
+  <script type="module" src="js/diplomas.js?v=20261130-longest-names"></script>
 </body>
 </html>
