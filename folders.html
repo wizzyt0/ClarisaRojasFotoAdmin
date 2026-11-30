@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carpetas | Clarisa Rojas Fotografia</title>
+  <link rel="stylesheet" href="css/styles.css?v=20261128-design-thumbnails">
+</head>
+<body data-catalog="folders">
+  <div class="app-shell">
+    <aside class="sidebar"><div class="brand">Clarisa Rojas Fotografia</div><nav class="nav"><a href="dashboard.html">Dashboard</a><a href="clients.html">Clientes</a><a href="jobs.html">Trabajos</a><a href="packages.html" data-owner-or-assistant>Paquetes</a><a href="diplomas.html" data-owner-or-assistant>Diplomas</a><a class="active" href="folders.html" data-owner-or-assistant>Carpetas</a><a href="print-approvals.html" data-owner-or-assistant>Aprobados para impresión</a><a href="purchasing.html" data-owner-or-assistant>Pedidos y finanzas</a><a href="follow-ups.html">Seguimiento escuelas</a><button data-logout type="button">Cerrar sesión</button></nav></aside>
+    <main class="main"><section class="container">
+      <div class="page-header"><h1 class="page-title">Carpetas</h1><button id="newDiplomaBtn" class="btn btn-primary" hidden>Subir diseño</button></div>
+      <section class="card"><div id="diplomaTemplates"></div></section>
+    </section></main>
+  </div>
+  <div id="diplomaModal" class="modal hidden"><div class="modal-content"><div class="page-header"><h2>Subir diseño de carpeta</h2><button class="btn" data-close-modal>Cerrar</button></div><form id="diplomaForm">
+    <div class="form-group"><label>Nombre del diseño</label><input class="input" name="name" required></div>
+    <div class="form-group"><label>Nivel escolar</label><select class="select" name="school_level" required><option value="KINDER">Preescolar / Kinder</option><option value="PRIMARY">Primaria</option><option value="SECONDARY">Secundaria</option></select></div>
+    <div class="form-group"><label>Imagen preview del diseño</label><div id="catalogDesignDropzone" class="dropzone" tabindex="0"><strong>Arrastre el preview aquí</strong><span>o haga clic para seleccionar una imagen o PDF.</span><input class="input" name="file" type="file" accept="image/*,application/pdf" hidden></div><span id="catalogDesignFileName" class="muted"></span></div>
+    <button class="btn btn-primary" type="submit">Subir al catálogo</button>
+  </form></div></div>
+  <dialog id="designPreviewDialog" class="package-photo-dialog" aria-labelledby="designPreviewTitle">
+    <div class="page-header"><h2 id="designPreviewTitle">Vista previa del diseño</h2><form method="dialog"><button class="btn">Cerrar</button></form></div>
+    <div id="designPreviewBody" class="package-photo-body" role="status"></div>
+  </dialog>
+  <script type="module" src="js/diplomas.js?v=20261130-longest-names"></script>
+</body>
+</html>

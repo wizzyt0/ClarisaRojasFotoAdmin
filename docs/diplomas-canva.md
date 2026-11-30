@@ -20,7 +20,7 @@ resultado y corrige el campo si hace falta. Los signos de puntuación se conserv
 
 1. Haz commit y push a GitHub. En cPanel, ve a **Git Version Control → Manage →
    Pull or Deploy**, pulsa **Update from Remote** y luego **Deploy HEAD Commit**.
-   El `.cpanel.yml` actual publica solo Diplomas. No uses ZIP manuales ni añadas
+   El `.cpanel.yml` actual publica solo Diplomas y Carpetas. No uses ZIP manuales ni añadas
    archivos de otros módulos a este despliegue sin revisar su alcance.
    Se requiere PHP 8.1+ con cURL y sesiones. No hace falta SQL.
 2. En el borrador de ClarisaRojasFoto de Canva, agrega
