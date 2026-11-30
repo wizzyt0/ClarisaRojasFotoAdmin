@@ -7,11 +7,16 @@ import { formatDateTime } from "./formatters.js";
 
 const currentUser = await requireAuth(["owner", "assistant"]);
 const canManage = currentUser?.staffRole === "owner";
+const isFolders = document.body.dataset.catalog === "folders";
+const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
+document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
 document.querySelector("#newDiplomaBtn").hidden = !canManage;
-if (!canManage) document.querySelector("#diplomaModal")?.remove();
+if (currentUser && !isFolders) {
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-diploma-picker");
+  initDiplomaWorkflow({ canGenerate: canManage });
+}
 
 let templates = [];
-let folderTemplates = [];
 let editingCanvaId = null;
 const modal = document.querySelector("#diplomaModal");
 const form = document.querySelector("#diplomaForm");
@@ -28,7 +33,7 @@ const safeCanvaUrl = (value) => {
   }
 };
 
-bindFileDropzone(document.querySelector("#catalogDesignDropzone"), form.file, async (files) => {
+if (canManage) bindFileDropzone(document.querySelector("#catalogDesignDropzone"), form.file, async (files) => {
   droppedDesignFile = files[0] || null;
   if (!droppedDesignFile) return;
   try {
@@ -43,8 +48,7 @@ bindFileDropzone(document.querySelector("#catalogDesignDropzone"), form.file, as
 
 function render() {
   document.querySelector("#diplomaTemplates").innerHTML = `
-    <section class="catalog-section"><div class="page-header"><h2>Diplomas</h2></div>${renderCatalogGroup(templates, "diploma_templates")}</section>
-    <section class="catalog-section"><div class="page-header"><h2>Carpetas</h2></div>${renderCatalogGroup(folderTemplates, "folder_templates")}</section>
+    <section class="catalog-section">${renderCatalogGroup(templates, catalogTable)}</section>
   `;
   hydrateThumbs();
 }
@@ -53,12 +57,13 @@ function renderCatalogGroup(rows, table) {
   return `
     ${renderSection("Preescolar / Kinder", "KINDER", rows, table)}
     ${renderSection("Primaria", "PRIMARY", rows, table)}
+    ${renderSection("Secundaria", "SECONDARY", rows, table)}
     ${renderSection("Sin nivel asignado", "", rows, table)}
   `;
 }
 
 function renderSection(title, schoolLevel, sourceRows, table) {
-  const rows = schoolLevel ? sourceRows.filter((template) => template.school_level === schoolLevel) : sourceRows.filter((template) => !template.school_level || !["KINDER", "PRIMARY"].includes(template.school_level));
+  const rows = schoolLevel ? sourceRows.filter((template) => template.school_level === schoolLevel) : sourceRows.filter((template) => !["KINDER", "PRIMARY", "SECONDARY"].includes(template.school_level));
   return `<section class="catalog-subsection"><div class="page-header"><h3>${title}</h3><span class="badge">${rows.length}</span></div>${rows.length ? `<div class="catalog-grid">${rows.map((template) => renderTemplateCard(template, table)).join("")}</div>` : `<div class="empty-state">No hay diseños en esta sección.</div>`}</section>`;
 }
 
@@ -124,7 +129,7 @@ async function openDesign(table, fileId) {
   const dialog = document.querySelector("#designPreviewDialog");
   const body = document.querySelector("#designPreviewBody");
   const request = ++previewRequest;
-  const template = (table === "diploma_templates" ? templates : folderTemplates).find((item) => item.id === fileId);
+  const template = templates.find((item) => item.id === fileId);
   const isPdf = template?.content_type === "application/pdf" || /\.pdf$/i.test(template?.file_name || "");
   body.textContent = "Cargando original…";
   dialog.showModal();
@@ -149,8 +154,11 @@ async function openDesign(table, fileId) {
 }
 
 async function load() {
-  [templates, folderTemplates] = await Promise.all([getDiplomaTemplates(), getFolderTemplates()]);
+  templates = await (isFolders ? getFolderTemplates() : getDiplomaTemplates());
   render();
+  if (!isFolders) {
+    document.dispatchEvent(new CustomEvent("diploma-designs", { detail: templates }));
+  }
 }
 
 document.addEventListener("click", async (event) => {
@@ -200,7 +208,7 @@ document.addEventListener("click", async (event) => {
     }
   }
   if (event.target.dataset.deleteTemplate) {
-    const name = templates.concat(folderTemplates).find((item) => item.id === event.target.dataset.deleteTemplate)?.name || "este diseño";
+    const name = templates.find((item) => item.id === event.target.dataset.deleteTemplate)?.name || "este diseño";
     if (!confirm(`¿Eliminar ${name}? También se borrará su archivo de Cloudflare R2. Esta acción no se puede deshacer.`)) return;
     try {
       await deleteDiplomaTemplate(event.target.dataset.deleteTemplate, event.target.dataset.table);
@@ -213,13 +221,13 @@ document.addEventListener("click", async (event) => {
   }
 });
 
-form.addEventListener("submit", async (event) => {
+if (canManage) form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const file = form.file.files?.[0];
   const uploadFile = file || droppedDesignFile;
   if (!uploadFile) return showToast("Seleccione o arrastre un archivo.", "error");
   try {
-    if (form.catalog_kind.value === "FOLDER") await uploadFolderTemplate(form.name.value.trim(), form.school_level.value, uploadFile);
+    if (isFolders) await uploadFolderTemplate(form.name.value.trim(), form.school_level.value, uploadFile);
     else await uploadDiplomaTemplate(form.name.value.trim(), form.school_level.value, uploadFile, form.canva_url.value);
     showToast("Diseño subido al catálogo.");
     form.reset();
@@ -233,7 +241,7 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-load().catch((error) => {
+if (currentUser) load().catch((error) => {
   console.error(error);
-  showToast("No se pudo cargar el catálogo de diplomas.", "error");
+  showToast("No se pudo cargar el catálogo de diseños.", "error");
 });

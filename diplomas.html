@@ -3,15 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Diplomas y carpetas | Clarisa Rojas Fotografia</title>
+  <title>Diplomas | Clarisa Rojas Fotografia</title>
   <link rel="stylesheet" href="css/styles.css?v=20261128-design-thumbnails">
+  <link rel="stylesheet" href="css/diploma-workflow.css?v=20261130-diploma-picker">
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar"><div class="brand">Clarisa Rojas Fotografia</div><nav class="nav"><a href="dashboard.html">Dashboard</a><a href="clients.html">Clientes</a><a href="jobs.html">Trabajos</a><a href="packages.html" data-owner-or-assistant>Paquetes</a><a class="active" href="diplomas.html" data-owner-or-assistant>Diplomas y carpetas</a><a href="print-approvals.html" data-owner-or-assistant>Aprobados para impresión</a><a href="purchasing.html" data-owner-or-assistant>Pedidos y finanzas</a><a href="follow-ups.html">Seguimiento escuelas</a><button data-logout type="button">Cerrar sesión</button></nav></aside>
+    <aside class="sidebar"><div class="brand">Clarisa Rojas Fotografia</div><nav class="nav"><a href="dashboard.html">Dashboard</a><a href="clients.html">Clientes</a><a href="jobs.html">Trabajos</a><a href="packages.html" data-owner-or-assistant>Paquetes</a><a class="active" href="diplomas.html" data-owner-or-assistant>Diplomas</a><a href="folders.html" data-owner-or-assistant>Carpetas</a><a href="print-approvals.html" data-owner-or-assistant>Aprobados para impresión</a><a href="purchasing.html" data-owner-or-assistant>Pedidos y finanzas</a><a href="follow-ups.html">Seguimiento escuelas</a><button data-logout type="button">Cerrar sesión</button></nav></aside>
     <main class="main">
       <section class="container">
-        <div class="page-header"><h1 class="page-title">Catálogo escolar</h1><button id="newDiplomaBtn" class="btn btn-primary">Subir diseño</button></div>
+        <div class="page-header"><h1 class="page-title">Diplomas</h1></div>
+        <section id="diplomaWorkflow" class="diploma-workflow" hidden>
+          <h2>Generar diplomas</h2>
+          <input type="file" id="rosterFile" accept=".pdf,application/pdf" hidden>
+          <button type="button" id="rosterDrop" class="dropzone btn"><strong>Seleccionar o arrastrar el padrón PDF</strong></button>
+          <p id="rosterStatus" class="muted" role="status" aria-live="polite"></p>
+          <ul id="rosterWarnings" class="roster-warnings" hidden></ul>
+          <form id="rosterReview" autocomplete="off" spellcheck="false" hidden>
+            <div class="roster-fields">
+              <label>Escuela<input class="input" id="rosterSchool" autocorrect="off" required maxlength="200"></label>
+              <label>Director<input class="input" id="rosterDirector" autocorrect="off" required maxlength="200"></label>
+              <label>Maestra o maestro del grupo<input class="input" id="rosterTeacher" autocorrect="off" required maxlength="200"></label>
+            </div>
+            <div class="roster-teacher-source">
+              <button type="button" class="btn" id="rosterFindTeacher">Buscar en grupos registrados</button>
+              <label id="rosterGroupField" hidden>Trabajo y grupo<select class="select" id="rosterGroup"></select></label>
+              <span id="rosterTeacherStatus" class="muted" role="status"></span>
+            </div>
+            <section class="roster-design-picker" aria-labelledby="rosterDesignTitle">
+              <div class="roster-design-header">
+                <h3 id="rosterDesignTitle">Elige el diseño</h3>
+                <button type="button" class="btn" id="rosterConnect">Conectar Canva</button>
+                <a class="btn" id="rosterAuthLink" target="_blank" rel="noopener noreferrer" hidden>Autorizar en Canva</a>
+                <button type="button" class="btn" id="rosterChangeDesign" hidden>Cambiar diseño</button>
+              </div>
+              <p id="rosterConnectionStatus" class="muted" role="status"></p>
+              <div class="roster-design-search" id="rosterDesignSearchControls">
+                <label>Buscar entre tus diseños de Canva<input class="input" id="rosterDesignSearch" type="search" maxlength="255" placeholder="Nombre del diseño"></label>
+                <button type="button" class="btn" id="rosterLoadCanvaDesigns">Buscar diseños</button>
+              </div>
+              <p id="rosterDesignStatus" class="muted" role="status" aria-live="polite"></p>
+              <div id="rosterDesignOptions" class="roster-design-grid" role="radiogroup" aria-labelledby="rosterDesignTitle"></div>
+              <button type="button" class="btn" id="rosterMoreDesigns" hidden>Cargar más diseños</button>
+              <input id="rosterDesign" type="hidden" value="">
+              <details class="roster-direct-design" id="rosterDirectDesign">
+                <summary>Usar un enlace de Canva directamente</summary>
+                <label>Enlace completo del editor de Canva<input class="input" id="rosterDesignUrl" type="url" maxlength="2048" placeholder="https://www.canva.com/design/DA…/edit"></label>
+              </details>
+            </section>
+            <div class="roster-list-controls">
+              <label>Alumnos visibles<select class="select" id="rosterVisibleCount" aria-label="Cantidad de alumnos visibles">
+                <option value="5">5 alumnos</option><option value="10">10 alumnos</option><option value="20">20 alumnos</option><option value="all">Todos</option>
+              </select></label>
+              <label class="roster-select-all"><input type="checkbox" id="rosterSelectAll"> Seleccionar o desmarcar todos</label>
+              <span id="rosterVisibleStatus" class="muted" role="status" aria-live="polite"></span>
+            </div>
+            <p class="roster-review-note">Revisa la ortografía, las tildes y los signos de puntuación antes de generar. Se conserva lo que aparece en el PDF; si falta una tilde, corrige el nombre en su campo. El botón «Original» restaura la escritura exacta del documento.</p>
+            <div class="roster-table-scroll"><table class="table roster-table">
+              <thead><tr><th scope="col">Incluir</th><th scope="col">Alumno</th><th scope="col">Original</th><th scope="col">Canva</th></tr></thead>
+              <tbody id="rosterRows"></tbody>
+            </table></div>
+            <div id="rosterCanvaControls" hidden>
+              <label class="roster-confirm"><input type="checkbox" id="rosterConfirmed" required> Revisé los datos y autorizo enviar a Canva solo el alumno, la escuela, el director y la maestra o maestro.</label>
+              <button class="btn btn-primary" id="rosterGenerate" type="submit">Generar lote en Canva</button>
+              <p id="rosterCanvaStatus" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </section>
+        <div class="page-header"><h2>Diseños de diploma</h2><button id="newDiplomaBtn" class="btn btn-primary" hidden>Subir diseño</button></div>
         <section class="card">
           <div id="diplomaTemplates"></div>
         </section>
@@ -19,7 +78,6 @@
     </main>
   </div>
   <div id="diplomaModal" class="modal hidden"><div class="modal-content"><div class="page-header"><h2>Subir diseño</h2><button class="btn" data-close-modal>Cerrar</button></div><form id="diplomaForm">
-    <div class="form-group"><label>Tipo de catálogo</label><select class="select" name="catalog_kind" required><option value="DIPLOMA">Diploma</option><option value="FOLDER">Carpeta</option></select></div>
     <div class="form-group"><label>Nombre del diseño</label><input class="input" name="name" required placeholder="Diploma clásico dorado"></div>
     <div class="form-group"><label>Nivel escolar</label><select class="select" name="school_level" required><option value="KINDER">Preescolar / Kinder</option><option value="PRIMARY">Primaria</option><option value="SECONDARY">Secundaria</option></select></div>
     <div class="form-group"><label>Link privado de Canva</label><input class="input" name="canva_url" type="url" placeholder="https://www.canva.com/design/..."></div>
@@ -33,6 +91,6 @@
     </div>
     <div id="designPreviewBody" class="package-photo-body" role="status"></div>
   </dialog>
-  <script type="module" src="js/diplomas.js?v=20261128-design-thumbnails"></script>
+  <script type="module" src="js/diplomas.js?v=20261130-diploma-picker"></script>
 </body>
 </html>
