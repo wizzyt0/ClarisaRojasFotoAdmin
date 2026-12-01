@@ -32,7 +32,6 @@ function renderForm(client = {}, profile = {}) {
         <div class="form-group"><label>Teléfono / WhatsApp</label><input class="input" name="phone" required value="${escapeHtml(client.phone)}"></div>
         <div class="form-group"><label>Correo</label><input class="input" type="email" name="email" value="${escapeHtml(client.email)}"></div>
       </div>
-      <div class="form-group"><label>Notas</label><textarea class="textarea" name="notes">${escapeHtml(client.notes)}</textarea></div>
       ${client.client_type === "SCHOOL_GRADUATION" ? `<section class="card"><h3>Contacto y seguimiento escolar</h3><div class="form-grid">
         <label class="form-group"><span>Nombre de contacto</span><input class="input" name="contact_name" value="${escapeHtml(profile.contact_name)}"></label>
         <label class="form-group"><span>WhatsApp de contacto</span><input class="input" name="contact_phone" value="${escapeHtml(profile.contact_phone)}"></label>
@@ -45,7 +44,7 @@ function renderForm(client = {}, profile = {}) {
         <label class="form-group"><span>Último contacto</span><input class="input" type="date" name="last_contact_date" value="${escapeHtml(profile.last_contact_date)}"></label>
         <label class="form-group"><span>Próximo seguimiento</span><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></label>
         <label class="form-group"><span>Estado de seguimiento</span><select class="select" name="follow_up_status">${options(FOLLOW_UP_STATUSES, profile.follow_up_status || "NEW_CONTACT")}</select></label>
-      </div><label class="form-group"><span>Notas comerciales</span><textarea class="textarea" name="commercial_notes">${escapeHtml(profile.commercial_notes)}</textarea></label></section>` : ""}
+      </div></section>` : ""}
       <button class="btn btn-primary" type="submit">Guardar cambios</button>`;
     return;
   }
@@ -57,7 +56,6 @@ function renderForm(client = {}, profile = {}) {
       <div class="form-group client-field"><label>Email</label><input class="input" type="email" name="email" value="${escapeHtml(client.email)}"></div>
       <div class="form-group"><label>Activo</label><select class="select" name="is_active"><option value="true" ${client.is_active !== false ? "selected" : ""}>Sí</option><option value="false" ${client.is_active === false ? "selected" : ""}>No</option></select></div>
     </div>
-    <div class="form-group"><label>Notas</label><textarea class="textarea" name="notes">${escapeHtml(client.notes)}</textarea></div>
     <section id="schoolFields" class="card">
       <h3>Datos escolares</h3>
       <div class="form-grid">
@@ -71,7 +69,6 @@ function renderForm(client = {}, profile = {}) {
         <div class="form-group"><label>Próximo seguimiento</label><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></div>
         <div class="form-group"><label>Estado</label><select class="select" name="follow_up_status">${options(FOLLOW_UP_STATUSES, profile.follow_up_status || "NEW_CONTACT")}</select></div>
       </div>
-      <div class="form-group"><label>Notas comerciales</label><textarea class="textarea" name="commercial_notes">${escapeHtml(profile.commercial_notes)}</textarea></div>
     </section>
     <div class="actions">
       <button class="btn btn-primary" type="submit" name="after_save_action" value="stay">Guardar cliente</button>
@@ -132,11 +129,12 @@ form.addEventListener("submit", async (event) => {
     const values = formToObject(form);
     const update = await supabase.from("clients").update({
       name: values.name.trim(), phone: (editingClient.client_type === "SCHOOL_GRADUATION" ? values.contact_phone || values.phone : values.phone).trim(),
-      email: (editingClient.client_type === "SCHOOL_GRADUATION" ? values.contact_email || values.email : values.email) || null, notes: values.notes || null
+      email: (editingClient.client_type === "SCHOOL_GRADUATION" ? values.contact_email || values.email : values.email) || null,
+      notes: editingClient.notes ?? null
     }).eq("id", editingClient.id);
     if (update.error) return showToast(`No se pudieron guardar los datos: ${update.error.message}`, "error");
     if (editingClient.client_type === "SCHOOL_GRADUATION") {
-      const { data: profile } = await supabase.from("school_profiles").select("id").eq("client_id", editingClient.id).maybeSingle();
+      const { data: profile } = await supabase.from("school_profiles").select("id, commercial_notes").eq("client_id", editingClient.id).maybeSingle();
       if (profile) {
         const profileUpdate = await supabase.from("school_profiles").update({
           school_name: values.name.trim(), contact_name: values.contact_name || null, contact_phone: values.contact_phone || null,
@@ -144,7 +142,7 @@ form.addEventListener("submit", async (event) => {
           teacher_phone: values.teacher_phone || null, principal_name: values.principal_name || null,
           principal_phone: values.principal_phone || null, grade_or_class: values.grade_or_class || null,
           last_contact_date: values.last_contact_date || null, next_follow_up_date: values.next_follow_up_date || null,
-          follow_up_status: values.follow_up_status || "NEW_CONTACT", commercial_notes: values.commercial_notes || null
+          follow_up_status: values.follow_up_status || "NEW_CONTACT", commercial_notes: profile.commercial_notes ?? null
         }).eq("id", profile.id);
         if (profileUpdate.error) return showToast(`Los datos principales se guardaron, pero falló el seguimiento: ${profileUpdate.error.message}`, "error");
       }
@@ -170,7 +168,7 @@ form.addEventListener("submit", async (event) => {
     phone: isSchool ? (data.contact_phone || "").trim() : data.phone.trim(),
     secondary_phone: null,
     email: isSchool ? (data.contact_email || null) : (data.email || null),
-    notes: data.notes || null,
+    notes: editingClient?.notes ?? null,
     is_active: data.is_active === "true"
   };
   const { data: saved, error } = editingClient
@@ -198,9 +196,9 @@ form.addEventListener("submit", async (event) => {
       last_contact_date: data.last_contact_date || null,
       next_follow_up_date: data.next_follow_up_date || null,
       follow_up_status: data.follow_up_status || "NEW_CONTACT",
-      commercial_notes: data.commercial_notes || null
     };
-    const { data: existing } = await supabase.from("school_profiles").select("id").eq("client_id", saved.id).maybeSingle();
+    const { data: existing } = await supabase.from("school_profiles").select("id, commercial_notes").eq("client_id", saved.id).maybeSingle();
+    profilePayload.commercial_notes = existing?.commercial_notes ?? null;
     const result = existing
       ? await supabase.from("school_profiles").update(profilePayload).eq("id", existing.id)
       : await supabase.from("school_profiles").insert(profilePayload);
