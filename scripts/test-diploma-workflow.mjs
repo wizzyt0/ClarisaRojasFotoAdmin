@@ -80,7 +80,9 @@ try {
       const result = data.action === "status" ? { connected: true }
         : data.action === "connect" ? { url: "https://www.canva.com/api/oauth/authorize?state=fictitious" }
         : data.action === "autofill_catalog" ? { designs: (data.design_ids || []).map((id) => ({ requested_id: id, design_id: id })) }
-        : data.action === "designs" ? { items: [
+        : data.action === "designs" ? { items: data.school_level === "PRIMARY" ? [
+          { id: "DAPrimaria", title: "Diseño primaria", thumbnail_url: "https://document-export.canva.com/primary.png" }
+        ] : [
           { id: "DAHcaEGs-Bs", title: "Diseño ficticio", thumbnail_url: "https://document-export.canva.com/fake.png" },
           { id: "DAAlternative", title: "Diseño alternativo", thumbnail_url: "https://document-export.canva.com/alternate.png" }
         ], continuation: null }
@@ -104,26 +106,21 @@ try {
     ["Héctor Prueba", "Mateo Prueba", "Lucía Prueba", "Sofía Prueba", "Inés Prueba"]);
   assert.match(await page.locator("#rosterVisibleStatus").innerText(), /Se muestran 5 de 6; 5 incluidos/);
   assert.equal(outgoing.some(({ action }) => ["prepare", "create"].includes(action)), false, "PDF selection must not send student data");
-  assert.ok(outgoing.some(({ action, school_level }) => action === "autofill_catalog" && school_level === "KINDER"));
+  assert.ok(outgoing.some(({ action, school_level }) => action === "designs" && school_level === "KINDER"));
+  assert.ok(!outgoing.some(({ action }) => action === "autofill_catalog"));
   assert.deepEqual(external, [], "PDF.js uses only the self-hosted files");
   await page.locator(".roster-design-card").first().waitFor();
   const cards = await page.locator(".roster-design-card").count();
   assert.equal(cards, 2);
   await page.locator("#rosterSchoolLevel").selectOption("PRIMARY");
-  await page.getByText("No hay plantillas Autofill aprobadas registradas para Primaria. Agrégalas al catálogo con el nivel correcto.").waitFor();
-  assert.equal(await page.locator(".roster-design-card").count(), 0);
+  await page.getByText("Diseño primaria", { exact: true }).waitFor();
+  assert.equal(await page.locator(".roster-design-card").count(), 1);
+  assert.equal(await page.getByText("Diseño alternativo", { exact: true }).count(), 0);
   await page.locator("#rosterSchoolLevel").selectOption("KINDER");
   await page.locator(".roster-design-card").first().waitFor();
   assert.equal(await page.locator(".roster-design-card").count(), 2);
   const connectButton = page.locator(".roster-design-header #rosterConnect");
-  assert.equal(await connectButton.isVisible(), true);
-  if (await connectButton.isEnabled()) {
-    await connectButton.click();
-    await page.getByRole("link", { name: "Autorizar en Canva" }).waitFor();
-    assert.equal(outgoing.some(({ action }) => action === "connect"), true);
-  } else {
-    assert.equal(await connectButton.innerText(), "Canva conectado");
-  }
+  assert.equal(await connectButton.isVisible(), false);
   await page.locator(".roster-design-card").first().click();
   assert.equal(await page.locator("#rosterDesign").inputValue(), "DAHcaEGs-Bs");
   const editTemplate = page.getByRole("link", { name: "Editar plantilla en Canva" });
@@ -184,7 +181,8 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
   tables.push(...await page.evaluate(() => window.__tables));
-  assert.ok(tables.includes("staff_roles") && tables.includes("diploma_templates") && tables.includes("school_profiles") && tables.includes("jobs"));
+  assert.ok(tables.includes("staff_roles") && tables.includes("school_profiles") && tables.includes("jobs"));
+  assert.ok(!tables.includes("diploma_templates"));
   await page.evaluate(() => localStorage.setItem("testRole", "assistant"));
   await page.goto(origin + "/diplomas.html");
   await page.locator("#rosterDrop").waitFor();

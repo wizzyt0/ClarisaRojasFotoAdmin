@@ -69,19 +69,14 @@ Para agregar otro diseño de Autofill:
 
 1. En Canva, prepara el diseño con cuatro campos de texto cuyos nombres sean
    exactamente `Alumno`, `Escuela`, `Director` y `Maestro`.
-2. Colócalo en la carpeta de Canva **Plantillas de diplomas**.
-3. En Diplomas, pulsa **Buscar diseños**. El nuevo diseño aparecerá en la cuadrícula;
-   antes de generar, Clarisa valida que Canva exponga los cuatro campos.
-4. Si también quieres que aparezca en el catálogo visual de Clarisa para los grupos,
-   usa **Subir diseño** para agregar su miniatura y guarda el mismo enlace de Canva.
-   Esa carga agrega la ficha/preview al catálogo web; por sí sola no crea el diseño
-   de Canva ni lo agrega a Autofill.
+2. Colócalo directamente en **Plantillas de diplomas** para Preescolar / Kinder,
+   o en la subcarpeta **Primaria** dentro de esa carpeta para Primaria.
+3. En Diplomas, conecta Canva y elige el nivel. La cuadrícula carga las miniaturas
+   de Canva automáticamente y solo muestra diseños con los cuatro campos. No hace
+   falta registrar fichas en Clarisa ni volver a subir imágenes.
 
-La sección **Plantillas de diploma con Autofill** solo muestra fichas activas cuyo
-enlace corresponde a un diseño en la carpeta aprobada y Canva confirma los cuatro
-campos. Las fichas antiguas que no cumplen esa verificación quedan ocultas, no se
-eliminan de la base de datos. Al agregar una ficha nueva, el enlace de Canva es
-obligatorio; la tarjeta aparece después de que Canva la aprueba y pasa la validación.
+El catálogo de selección en Trabajos conserva sus fichas y permisos existentes.
+El selector de generación de Diplomas no depende de esas fichas.
 
 Los diseños adicionales siguen disponibles como opciones; la marca de principal
 solo identifica y prioriza el original acordado. El PDF del padrón se sigue leyendo

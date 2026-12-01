@@ -9,10 +9,10 @@ const currentUser = await requireAuth(["owner", "assistant"]);
 const canManage = currentUser?.staffRole === "owner";
 const isFolders = document.body.dataset.catalog === "folders";
 const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
-document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
-document.querySelector("#newDiplomaBtn").hidden = !canManage;
+document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage || !isFolders);
+document.querySelector("#newDiplomaBtn").hidden = !canManage || !isFolders;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-catalog-filter");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-canva-gallery");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 
@@ -296,7 +296,7 @@ if (canManage) form.addEventListener("submit", async (event) => {
   }
 });
 
-if (currentUser) load().catch((error) => {
+if (currentUser && isFolders) load().catch((error) => {
   console.error(error);
   showToast("No se pudo cargar el catálogo de diseños.", "error");
 });

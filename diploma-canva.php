@@ -68,9 +68,9 @@ function catalogDesignIds(array $headers, array $config, string $schoolLevel): a
     return $ids;
 }
 
-function approvedDesigns(string $token, string $cursor = ''): array {
-    [$status, $response] = canva('/folders/' . TEMPLATE_FOLDER . '/items?' . http_build_query([
-        'limit' => 100, 'item_types' => 'design', 'sort_by' => 'title_ascending',
+function templateFolderItems(string $token, string $folderId, string $type, string $cursor): array {
+    [$status, $response] = canva('/folders/' . rawurlencode($folderId) . '/items?' . http_build_query([
+        'limit' => $type === 'design' ? 8 : 100, 'item_types' => $type, 'sort_by' => 'title_ascending',
         'continuation' => $cursor !== '' ? $cursor : null
     ], '', '&', PHP_QUERY_RFC3986), $token);
     if ($status === 401) reply(409, ['message' => 'La conexión con Canva venció. Vuelve a conectarla.']);
@@ -79,6 +79,28 @@ function approvedDesigns(string $token, string $cursor = ''): array {
         reply(502, ['message' => 'No se pudo abrir la carpeta Plantillas de diplomas en Canva.']);
     }
     return $response;
+}
+
+function approvedDesigns(string $token, string $cursor = '', string $schoolLevel = 'KINDER'): array {
+    $folderId = TEMPLATE_FOLDER;
+    if ($schoolLevel === 'PRIMARY') {
+        $folderId = '';
+        $folderCursor = '';
+        for ($page = 0; $page < 10; $page++) {
+            $folders = templateFolderItems($token, TEMPLATE_FOLDER, 'folder', $folderCursor);
+            foreach ($folders['items'] as $item) {
+                $folder = $item['folder'] ?? [];
+                $id = $folder['id'] ?? null;
+                if (($item['type'] ?? '') !== 'folder' || ($folder['name'] ?? '') !== 'Primaria' || !is_string($id) || $id === '') continue;
+                if ($folderId !== '' && $folderId !== $id) reply(409, ['message' => 'Hay dos subcarpetas Primaria en Plantillas de diplomas.']);
+                $folderId = $id;
+            }
+            $folderCursor = $folders['continuation'] ?? '';
+            if (!is_string($folderCursor) || $folderCursor === '') break;
+        }
+        if ($folderId === '') return ['items' => []];
+    }
+    return templateFolderItems($token, $folderId, 'design', $cursor);
 }
 
 function hasAutofillFields(string $token, string $designId): bool {
@@ -237,7 +259,7 @@ if ($action === 'autofill_catalog') {
     $approved = [];
     $cursor = '';
     for ($page = 0; $page < 10 && count($approved) < count($wanted); $page++) {
-        $folder = approvedDesigns($token, $cursor);
+        $folder = approvedDesigns($token, $cursor, $schoolLevel);
         foreach ($folder['items'] as $item) {
             $folderId = $item['design']['id'] ?? '';
             if (($item['type'] ?? '') !== 'design' || !is_string($folderId)) continue;
@@ -258,14 +280,10 @@ if ($action === 'designs') {
     $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
     $query = $input['query'] ?? '';
     $continuation = $input['continuation'] ?? '';
-    $allowedIds = $input['allowed_design_ids'] ?? null;
-    if (!is_array($allowedIds) || count($allowedIds) > 100 || !is_string($query) || strlen($query) > 255 || !is_string($continuation) || strlen($continuation) > 512) {
+    if (!is_string($query) || strlen($query) > 255 || !is_string($continuation) || strlen($continuation) > 512) {
         reply(400, ['message' => 'La búsqueda o la página solicitada no es válida.']);
     }
-    $catalogIds = catalogDesignIds($headers, $config, $schoolLevel);
-    $requestedIds = array_fill_keys(array_filter($allowedIds, static fn($id): bool => is_string($id) && preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)), true);
-    $allowedIds = array_intersect_key($requestedIds, $catalogIds);
-    $response = approvedDesigns($token, $continuation);
+    $response = approvedDesigns($token, $continuation, $schoolLevel);
     $items = [];
     foreach ($response['items'] as $item) {
         if (($item['type'] ?? '') !== 'design') continue;
@@ -282,7 +300,6 @@ if ($action === 'designs') {
             $item = $sourceResponse['design'];
             $id = $source;
         }
-        if (!isset($allowedIds[$id])) continue;
         $title = $item['title'] ?? 'Diseño sin título';
         $thumbnail = $item['thumbnail']['url'] ?? '';
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id) || !is_string($title)) continue;
@@ -307,16 +324,10 @@ if (in_array($action, ['prepare', 'create'], true) && isset(TEMPLATE_SOURCES[$de
 }
 if ($action === 'prepare') {
     $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
-    $allowedIds = $input['allowed_design_ids'] ?? null;
-    if (!is_array($allowedIds) || count($allowedIds) > 100) reply(400, ['message' => 'La lista de plantillas del nivel no es válida.']);
-    $catalogIds = catalogDesignIds($headers, $config, $schoolLevel);
-    $requestedIds = array_fill_keys(array_filter($allowedIds, static fn($id): bool => is_string($id) && preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)), true);
-    $allowedIds = array_intersect_key($requestedIds, $catalogIds);
-    if (!isset($allowedIds[$design])) reply(422, ['message' => 'El diseño no está registrado para este nivel escolar.']);
     $cursor = '';
     $approved = false;
     for ($page = 0; $page < 10; $page++) {
-        $folder = approvedDesigns($token, $cursor);
+        $folder = approvedDesigns($token, $cursor, $schoolLevel);
         foreach ($folder['items'] as $item) {
             $id = $item['design']['id'] ?? '';
             if (($item['type'] ?? '') === 'design' && is_string($id) && (TEMPLATE_SOURCES[$id] ?? $id) === $design) {
@@ -327,7 +338,7 @@ if ($action === 'prepare') {
         $cursor = $folder['continuation'] ?? '';
         if (!is_string($cursor) || $cursor === '') break;
     }
-    if (!$approved) reply(422, ['message' => 'El diseño no está en Plantillas de diplomas.']);
+    if (!$approved) reply(422, ['message' => 'El diseño no está en la carpeta aprobada para este nivel.']);
     [$status, $dataset] = canva('/designs/' . $design . '/dataset', $token);
     if ($status !== 200) reply(422, ['message' => 'No se pudo leer la plantilla. Revisa el acceso al diseño en Canva.']);
     foreach (DIPLOMA_FIELDS as $field) {
