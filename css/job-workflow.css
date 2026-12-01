@@ -34,6 +34,11 @@
 .workflow-step { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #e4f1f1; color: #184c50; font-size: 12px; font-weight: 700; }
 .workflow-piece-content { padding: 0 0 16px 34px; min-width: 0; }
 .workflow-piece-main { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; align-items: start; min-height: 130px; }
+.admin-catalog-picker { min-width: 0; margin-bottom: 12px; }
+.admin-catalog-picker label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 650; }
+.admin-catalog-picker .actions { align-items: stretch; }
+.admin-catalog-picker select { flex: 1 1 220px; min-width: 0; }
+.admin-catalog-picker .btn { flex: 0 0 auto; }
 .workflow-piece-main>.empty-state { width: 100%; min-height: 130px; margin: 0; padding: 14px; display: grid; place-items: center; font-size: 13px; }
 .workflow-piece-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .workflow-piece-toolbar>.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }

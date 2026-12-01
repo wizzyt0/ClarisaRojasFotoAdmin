@@ -2,6 +2,7 @@
 deployment:
   tasks:
     - /bin/mkdir -p "$HOME/public_html/css" "$HOME/public_html/js/vendor/pdfjs"
+    - /bin/cp css/job-workflow.css "$HOME/public_html/css/"
     - /bin/cp diploma-canva.php "$HOME/public_html/"
     - /bin/cp css/diploma-workflow.css "$HOME/public_html/css/"
     - /bin/cp js/diplomas.js js/diploma-workflow.js js/diploma-roster.js js/diploma-pdf.js "$HOME/public_html/js/"

@@ -2,7 +2,7 @@ import { isOwner, requireAuth } from "./auth.js?v=20261119-assistant-role";
 import { supabase } from "./supabase.js";
 import { APP_CONFIG } from "./config.js";
 import { GALLERY_TYPES, JOB_STATUSES, SCHOOL_EVENT_PACKAGE_TYPES, getGalleryTypeLabel, getJobStatusLabel, getJobTypeLabel } from "./constants.js";
-import { getCatalogFileUrl } from "./catalog.js";
+import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js";
 import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js";
 import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js";
 import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261119-assistant-role";
@@ -28,6 +28,8 @@ let r2ShareLinks = [];
 let printItems = [];
 let schoolGroups = [];
 let packages = [];
+let diplomaTemplates = [];
+let folderTemplates = [];
 let assignments = [];
 let editors = [];
 let diplomaCanvaLinks = new Map();
@@ -126,6 +128,15 @@ async function loadJob() {
   r2ShareLinks = shareLinkRows;
   schoolGroups = groupRows;
   packages = packagesResult.data || [];
+  if (canManageAssignments && job.job_type === "SCHOOL_GRADUATION") {
+    const schoolLevel = job.clients.school_profiles?.[0]?.school_level || null;
+    [diplomaTemplates, folderTemplates] = await Promise.all([
+      getDiplomaTemplates(schoolLevel),
+      getFolderTemplates(schoolLevel)
+    ]);
+    diplomaTemplates = diplomaTemplates.filter((template) => template.is_active);
+    folderTemplates = folderTemplates.filter((template) => template.is_active);
+  }
   try {
     printItems = job.job_type === "SCHOOL_GRADUATION" && !isChristmasJob()
       ? isReadOnlyAssistant ? await getPrintItemsByJob(jobId, true) : await ensureGroupPrintItems()
@@ -358,11 +369,20 @@ function renderPrintItemCard(item) {
   return `<details class="workflow-piece ${packagePiece ? (selection.complete ? "approved" : "missing") : printItemClass(item.status)}" data-disclosure="piece-${item.id}">
     <summary><span class="workflow-step">${step.number}</span><strong>${escapeHtml(step.title)}</strong><span class="badge">${escapeHtml(statusText(item))}</span></summary>
     <div class="workflow-piece-content"><div class="workflow-piece-main">${renderSelectedVisual(item, files)}<div>
+    ${canManageAssignments && schoolDesignPiece && !item.approved_at && !["APPROVED_FOR_PRINT", "PRINTING", "PRINTED", "DELIVERED"].includes(item.status) ? renderAdminCatalogPicker(item) : ""}
     ${item.client_notes ? `<div class="review-note"><strong>${item.status === "CHANGES_REQUESTED" ? "Cambio solicitado" : "Observaciones de la maestra"}</strong><p>${escapeHtml(item.client_notes)}</p></div>` : ""}
     ${canUpload ? itemUpload(item, "TEACHER_PREVIEW", item.status === "CHANGES_REQUESTED" ? "Subir corrección" : "Subir preview") : ""}
     </div></div><div class="workflow-piece-toolbar">${renderAssignmentSummary(item)}
     <div class="actions">${packagePiece && item.group_id ? `<button class="btn" data-edit-group="${item.group_id}">Editar paquete / cantidad</button>` : ""}${showCombinedCatalogButton ? `<button class="btn btn-primary" data-send-school-design-catalog="${pendingDesignItem.id}">Enviar catálogo de diploma y carpeta por WhatsApp</button>` : ""}${canAuthorizeStandardFolder ? `<button class="btn btn-primary" data-authorize-standard-folder="${item.id}" title="Úsalo solo si la carpeta elegida es estándar y no requiere modificaciones">Autorizar carpeta estándar para impresión</button>` : ""}${schoolDesignPiece && catalogPending ? "" : `<button class="btn btn-primary" data-send-print-item="${item.id}">${packagePiece || catalogPending ? "Enviar catálogo por WhatsApp" : "Enviar revisión por WhatsApp"}</button>`}</div>
     </div>${renderPieceFiles(item, files)}${item.item_type === "STUDENT_GALLERY" && item.group_id ? renderGroupGalleries(item.group_id) : ""}</div></details>`;
+}
+
+function renderAdminCatalogPicker(item) {
+  const isDiploma = item.item_type === "DIPLOMA";
+  const templates = isDiploma ? diplomaTemplates : folderTemplates;
+  const kind = isDiploma ? "diploma" : "folder";
+  const currentId = item.selected_file_id || "";
+  return `<div class="admin-catalog-picker"><label for="adminCatalog-${item.id}">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</label><div class="actions"><select class="select" id="adminCatalog-${item.id}" data-admin-catalog-choice="${item.id}"><option value="">Seleccione un diseño</option>${templates.map((template) => `<option value="${template.id}" ${template.id === currentId ? "selected" : ""}>${escapeHtml(template.name)}</option>`).join("")}</select><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
 }
 
 function renderAssignmentSummary(item) {
@@ -401,8 +421,8 @@ function statusText(item) {
     const selection = groupPackageSelection(item);
     return selection.complete ? "Paquete, formato y cantidad seleccionados" : !selection.packageId ? "Maestra no ha seleccionado paquete" : !selection.photoFormat ? "Falta elegir grupal o individual" : "Falta indicar la cantidad";
   }
-  if (item.item_type === "DIPLOMA" && !item.selected_file_id) return "Maestra no ha seleccionado diploma";
-  if (item.item_type === "FOLDER_OPTION" && !item.selected_file_id) return "Maestra no ha seleccionado carpeta";
+  if (item.item_type === "DIPLOMA" && !item.selected_file_id) return canManageAssignments ? "Pendiente de elegir diseño" : "Maestra no ha seleccionado diploma";
+  if (item.item_type === "FOLDER_OPTION" && !item.selected_file_id) return canManageAssignments ? "Pendiente de elegir diseño" : "Maestra no ha seleccionado carpeta";
   return getPrintItemStatusLabel(item.status);
 }
 
@@ -427,8 +447,8 @@ function renderSelectedVisual(item, files) {
   if (item.selected_file_id && item.item_type === "FOLDER_OPTION") {
     return `<div class="selected-visual"><span class="selection-label">Carpeta seleccionada</span><button class="catalog-preview-large" data-open-catalog-file="folder_templates:${item.selected_file_id}" type="button"><span data-catalog-thumb="folder_templates:${item.selected_file_id}">CARPETA</span></button><p>${escapeHtml(item.notes || "")}</p></div>`;
   }
-  if (item.item_type === "DIPLOMA") return `<div class="empty-state compact-empty">Maestra no ha seleccionado diploma.</div>`;
-  if (item.item_type === "FOLDER_OPTION") return `<div class="empty-state compact-empty">Maestra no ha seleccionado carpeta.</div>`;
+  if (item.item_type === "DIPLOMA") return `<div class="empty-state compact-empty">${canManageAssignments ? "Elige un diseño o envía el catálogo a la maestra." : "Maestra no ha seleccionado diploma."}</div>`;
+  if (item.item_type === "FOLDER_OPTION") return `<div class="empty-state compact-empty">${canManageAssignments ? "Elige un diseño o envía el catálogo a la maestra." : "Maestra no ha seleccionado carpeta."}</div>`;
   return `<div class="empty-state compact-empty">Sin selección o preview</div>`;
 }
 
@@ -1084,6 +1104,23 @@ document.addEventListener("click", async (event) => {
     if (event.target.dataset.sendSchoolDesignCatalog) await sendPrintItemWhatsapp(event.target.dataset.sendSchoolDesignCatalog);
     if (event.target.dataset.sendPrintItem) await sendPrintItemWhatsapp(event.target.dataset.sendPrintItem);
     if (event.target.dataset.authorizeStandardFolder) await authorizeStandardFolder(event.target.dataset.authorizeStandardFolder);
+    if (event.target.dataset.adminSaveCatalog) {
+      const item = printItems.find((entry) => entry.id === event.target.dataset.adminSaveCatalog);
+      const picker = item && document.querySelector(`[data-admin-catalog-choice="${item.id}"]`);
+      const templates = event.target.dataset.catalogKind === "diploma" ? diplomaTemplates : folderTemplates;
+      const template = templates.find((entry) => entry.id === picker?.value);
+      if (!canManageAssignments || !item || !template || item.approved_at || !["DIPLOMA", "FOLDER_OPTION"].includes(item.item_type)) {
+        showToast("Selecciona un diseño activo disponible para esta pieza.", "error");
+        return;
+      }
+      await updatePrintItem(item.id, {
+        selected_file_id: template.id,
+        status: "CATALOG_SELECTED",
+        notes: `${item.item_type === "DIPLOMA" ? "Diploma" : "Carpeta"} seleccionado por administración: ${template.name}`
+      });
+      showToast(`${item.item_type === "DIPLOMA" ? "Diploma" : "Carpeta"} seleccionado por administración.`, "success");
+      await loadJob();
+    }
     if (catalogButton) {
       const [table, fileId] = catalogButton.dataset.openCatalogFile.split(":");
       openInNewTab(await getCatalogFileUrl(table, fileId));
