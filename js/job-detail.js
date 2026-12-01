@@ -211,7 +211,7 @@ function render() {
     <p><strong>Escuela:</strong><br>${escapeHtml(school.school_name || job.clients.name)}</p>
     <p><strong>Nivel:</strong><br>${escapeHtml({ KINDER: "Preescolar", PRIMARY: "Primaria", SECONDARY: "Secundaria" }[school.school_level] || "")}</p>
     <p><strong>WhatsApp contacto:</strong><br>${escapeHtml(school.contact_phone || school.teacher_phone)}<br>${escapeHtml(school.contact_email || "")}</p>
-    <p><strong>Directora:</strong><br>${escapeHtml(school.principal_name)}<br>${escapeHtml(school.principal_phone)}</p></div>` : "";
+    <p><strong>Contacto principal:</strong><br>${escapeHtml(school.principal_name)}<br>${escapeHtml(school.principal_phone)}</p></div>` : "";
   renderPrintItems();
   renderGalleries();
   renderR2Files();
@@ -527,7 +527,7 @@ function renderPhones() {
   const phones = [
     ["Teléfono principal", job.clients.phone],
     ["Contacto escuela", school.contact_phone || school.teacher_phone],
-    ["Directora", school.principal_phone]
+    ["Contacto principal", school.principal_phone]
   ].filter(([, phone]) => phone);
   document.querySelector("#phoneChoice").innerHTML = `<div class="form-group"><label>Número para WhatsApp</label><select id="whatsappPhone" class="select">${phones.map(([label, phone]) => `<option value="${escapeHtml(phone)}">${label}: ${escapeHtml(phone)}</option>`).join("")}</select></div>`;
 }

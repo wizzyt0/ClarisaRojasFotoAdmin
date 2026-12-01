@@ -42,7 +42,7 @@ Ya está lista la revisión de la graduación:
 🏫 Escuela: ${data.schoolName}
 🎓 Trabajo: ${data.jobTitle}
 👩‍🏫 Maestra: ${data.teacherName || "No registrada"}
-👩‍💼 Directora: ${data.principalName || "No registrada"}
+👤 Contacto principal: ${data.contactPrincipalName || "No registrado"}
 📦 Paquete: ${data.packageName || "Sin paquete"}
 🧾 Cantidad de paquetes: ${data.packageQuantity}
 
@@ -102,7 +102,7 @@ export async function generateAndLogWhatsAppMessage(jobId, phone) {
         schoolName: school.school_name || job.clients.name,
         jobTitle: job.title,
         teacherName: school.teacher_name,
-        principalName: school.principal_name,
+        contactPrincipalName: school.principal_name,
         packageName: job.packages?.name,
         packageQuantity: job.package_quantity,
         studentGalleryUrl: active("STUDENT_GALLERY"),

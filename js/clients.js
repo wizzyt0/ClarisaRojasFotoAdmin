@@ -39,8 +39,8 @@ function renderForm(client = {}, profile = {}) {
         <label class="form-group"><span>Correo de contacto</span><input class="input" type="email" name="contact_email" value="${escapeHtml(profile.contact_email)}"></label>
         <label class="form-group"><span>Nombre de maestra</span><input class="input" name="teacher_name" value="${escapeHtml(profile.teacher_name)}"></label>
         <label class="form-group"><span>Teléfono de maestra</span><input class="input" name="teacher_phone" value="${escapeHtml(profile.teacher_phone)}"></label>
-        <label class="form-group"><span>Directora</span><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></label>
-        <label class="form-group"><span>Teléfono de directora</span><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></label>
+        <label class="form-group"><span>Contacto principal</span><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></label>
+        <label class="form-group"><span>Teléfono de contacto principal</span><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></label>
         <label class="form-group"><span>Grupo / grado</span><input class="input" name="grade_or_class" value="${escapeHtml(profile.grade_or_class)}"></label>
         <label class="form-group"><span>Último contacto</span><input class="input" type="date" name="last_contact_date" value="${escapeHtml(profile.last_contact_date)}"></label>
         <label class="form-group"><span>Próximo seguimiento</span><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></label>
@@ -65,8 +65,8 @@ function renderForm(client = {}, profile = {}) {
         <div class="form-group"><label>Nivel escolar</label><select class="select" name="school_level"><option value="">Seleccione</option>${schoolLevelOptions(profile.school_level)}</select></div>
         <div class="form-group"><label>WhatsApp contacto</label><input class="input" name="contact_phone" value="${escapeHtml(profile.contact_phone || profile.teacher_phone)}"></div>
         <div class="form-group"><label>Correo contacto</label><input class="input" type="email" name="contact_email" value="${escapeHtml(profile.contact_email || client.email)}"></div>
-        <div class="form-group"><label>Directora</label><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></div>
-        <div class="form-group"><label>Teléfono directora</label><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></div>
+        <label class="form-group"><span>Contacto principal</span><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></label>
+        <label class="form-group"><span>Teléfono de contacto principal</span><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></label>
         <div class="form-group"><label>Último contacto</label><input class="input" type="date" name="last_contact_date" value="${escapeHtml(profile.last_contact_date)}"></div>
         <div class="form-group"><label>Próximo seguimiento</label><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></div>
         <div class="form-group"><label>Estado</label><select class="select" name="follow_up_status">${options(FOLLOW_UP_STATUSES, profile.follow_up_status || "NEW_CONTACT")}</select></div>

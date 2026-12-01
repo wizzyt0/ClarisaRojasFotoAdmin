@@ -6,7 +6,7 @@ Aplicación web interna para administrar un negocio de fotografía. Es simple, e
 
 - Login de administrador con Supabase Auth.
 - Clientes de sesiones de fotos y graduaciones escolares.
-- Perfiles escolares con contacto, maestra, directora, curso, estudiantes y seguimiento anual.
+- Perfiles escolares con contacto principal, maestra, curso, estudiantes y seguimiento anual.
 - Catálogo de paquetes.
 - Imágenes de paquetes para que la maestra vea qué incluye cada opción.
 - Catálogo de diplomas con previews seleccionables.
@@ -96,7 +96,7 @@ Configure Supabase Auth Redirect URLs:
 1. Inicie sesión en `index.html`.
 2. Cree paquetes en `packages.html`.
 3. Cree clientes en `clients.html`.
-4. Para escuelas, seleccione “Graduación escolar” y complete escuela, contacto, maestra, directora y seguimiento.
+4. Para escuelas, seleccione “Graduación escolar” y complete escuela, contacto principal, maestra y seguimiento.
 5. Cree trabajos en `jobs.html`.
 6. Abra el detalle del trabajo.
 7. Registre abonos en la sección “Abonos”.

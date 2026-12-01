@@ -39,7 +39,7 @@ function render() {
     <div class="grid">
       <p><strong>Trabajo:</strong><br>${escapeHtml(job.title)}</p>
       <p><strong>Paquete:</strong><br>${escapeHtml(pkg?.name || "Sin paquete")}</p>
-      ${job.job_type === "SCHOOL_GRADUATION" ? `<p><strong>Nivel:</strong><br>${escapeHtml({ KINDER: "Kinder", PRIMARY: "Primaria", SECONDARY: "Secundaria" }[school?.school_level] || "")}</p><p><strong>Directora:</strong><br>${escapeHtml(school?.principal_name)}</p><p><strong>Cantidad de paquetes:</strong><br>${Number(job.package_quantity || 0) > 0 ? job.package_quantity : "Pendiente de selección por grupo"}</p>` : `<p><strong>Tipo de sesión:</strong><br>${escapeHtml(job.event_type || "Sesión de fotos")}</p>`}
+      ${job.job_type === "SCHOOL_GRADUATION" ? `<p><strong>Nivel:</strong><br>${escapeHtml({ KINDER: "Kinder", PRIMARY: "Primaria", SECONDARY: "Secundaria" }[school?.school_level] || "")}</p><p><strong>Contacto principal:</strong><br>${escapeHtml(school?.principal_name)}</p><p><strong>Cantidad de paquetes:</strong><br>${Number(job.package_quantity || 0) > 0 ? job.package_quantity : "Pendiente de selección por grupo"}</p>` : `<p><strong>Tipo de sesión:</strong><br>${escapeHtml(job.event_type || "Sesión de fotos")}</p>`}
     </div>
     <h2>Links para revisar</h2>
     ${galleryHtml || `<div class="empty-state">No hay galerías activas registradas.</div>`}
