@@ -1,7 +1,7 @@
-import { requireAuth } from "./auth.js?v=20261119-assistant-role";
+import { requireAuth } from "./auth.js?v=20261130-or-filter-fix";
 import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { deleteDiplomaTemplate, getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates, updateDiplomaTemplate, uploadDiplomaTemplate, uploadFolderTemplate } from "./catalog.js?v=20261130-or-filter-fix";
-import { getAuthorizedR2ObjectUrl } from "./r2-files.js";
+import { getAuthorizedR2ObjectUrl } from "./r2-files.js?v=20261130-or-filter-fix";
 import { bindFileDropzone, escapeHtml, showToast } from "./utils.js";
 import { formatDateTime } from "./formatters.js";
 

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { formatMoney } from "./formatters.js";
 import { generateToken, getTokenExpirationDate, normalizePhone } from "./utils.js";

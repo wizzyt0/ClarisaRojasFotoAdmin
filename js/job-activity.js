@@ -1,4 +1,4 @@
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { escapeHtml } from "./utils.js";
 import { formatMoney, formatDateTime } from "./formatters.js";
 import { getJobStatusLabel } from "./constants.js";

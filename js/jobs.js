@@ -1,5 +1,5 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { JOB_STATUSES, SCHOOL_EVENT_TYPES, getJobStatusLabel, getJobTypeLabel, getSchoolEventTypeLabel } from "./constants.js";
 import { escapeHtml, formToObject, generateToken, getTokenExpirationDate, getQueryParam, showToast, openInNewTab } from "./utils.js";
 import { generateAndLogWhatsAppMessage } from "./whatsapp.js";

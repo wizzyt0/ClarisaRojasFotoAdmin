@@ -1,5 +1,5 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { FOLLOW_UP_STATUSES, getFollowUpStatusLabel } from "./constants.js";
 import { buildWhatsAppUrl } from "./whatsapp.js";

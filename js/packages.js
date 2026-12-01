@@ -1,5 +1,5 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { deletePackageImage, getCatalogFileUrl, getPackageImages, getPackageThumbnailUrl, uploadPackageImage } from "./catalog.js?v=20261128-package-thumbnails";
 import { PACKAGE_TYPES } from "./constants.js";
 import { bindFileDropzone, escapeHtml, formToObject, showToast } from "./utils.js?v=20261019-package-image-delete";

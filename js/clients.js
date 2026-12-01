@@ -1,5 +1,5 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { CLIENT_TYPES, FOLLOW_UP_STATUSES, getClientTypeLabel } from "./constants.js";
 import { escapeHtml, formToObject, showToast } from "./utils.js";
 

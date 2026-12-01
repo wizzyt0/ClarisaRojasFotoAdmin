@@ -1,19 +1,19 @@
-import { isOwner, requireAuth } from "./auth.js?v=20261119-assistant-role";
+import { isOwner, requireAuth } from "./auth.js?v=20261130-or-filter-fix";
 import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { GALLERY_TYPES, JOB_STATUSES, SCHOOL_EVENT_PACKAGE_TYPES, getGalleryTypeLabel, getJobStatusLabel, getJobTypeLabel } from "./constants.js";
 import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js?v=20261130-or-filter-fix";
-import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js";
-import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js";
-import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261119-assistant-role";
-import { R2_FILE_TYPES, R2_LINK_TYPES, createR2File, createR2ShareLink, deleteR2File, downloadAdminFile, getAdminFileUrl, getAuthorizedR2ObjectUrl, getR2FilesByJob, getR2ShareLinksByJob, revokeR2ShareLink, uploadR2File } from "./r2-files.js?v=20261119-assistant-role";
-import { createSchoolGroup, deleteSchoolGroup, getSchoolGroupsByJob, updateSchoolGroup } from "./school-groups.js";
-import { buildWhatsAppUrl, generateAndLogWhatsAppMessage } from "./whatsapp.js";
+import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js?v=20261130-or-filter-fix";
+import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js?v=20261130-or-filter-fix";
+import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261130-or-filter-fix";
+import { R2_FILE_TYPES, R2_LINK_TYPES, createR2File, createR2ShareLink, deleteR2File, downloadAdminFile, getAdminFileUrl, getAuthorizedR2ObjectUrl, getR2FilesByJob, getR2ShareLinksByJob, revokeR2ShareLink, uploadR2File } from "./r2-files.js?v=20261130-or-filter-fix";
+import { createSchoolGroup, deleteSchoolGroup, getSchoolGroupsByJob, updateSchoolGroup } from "./school-groups.js?v=20261130-or-filter-fix";
+import { buildWhatsAppUrl, generateAndLogWhatsAppMessage } from "./whatsapp.js?v=20261130-or-filter-fix";
 import { calculateTotals, copyToClipboard, escapeHtml, formToObject, generateToken, getTokenExpirationDate, getQueryParam, openInNewTab, showToast, today } from "./utils.js";
 import { formatDate, formatDateTime, formatMoney } from "./formatters.js";
-import { ASSIGNMENT_STATUSES, getAssignmentsByPrintItems, getEditors, saveAssignment } from "./work-assignments.js";
+import { ASSIGNMENT_STATUSES, getAssignmentsByPrintItems, getEditors, saveAssignment } from "./work-assignments.js?v=20261130-or-filter-fix";
 import { packageMatchesSchool } from "./package-levels.js";
-import { mountJobActivity } from "./job-activity.js";
+import { mountJobActivity } from "./job-activity.js?v=20261130-or-filter-fix";
 
 const currentUser = await requireAuth();
 const canManageAssignments = isOwner(currentUser);

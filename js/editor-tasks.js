@@ -22,7 +22,7 @@ function safeCanvaUrl(value) {
 }
 
 async function authHeader() {
-  const { supabase } = await import("./supabase.js");
+  const { supabase } = await import("./supabase.js?v=20261130-or-filter-fix");
   const { data } = await supabase.auth.getSession();
   if (!data.session?.access_token) throw new Error("La sesión expiró.");
   return { authorization: `Bearer ${data.session.access_token}` };

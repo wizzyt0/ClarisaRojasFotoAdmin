@@ -1,4 +1,4 @@
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 
 export const ASSIGNMENT_STATUSES = {
   ASSIGNED: "Asignada",

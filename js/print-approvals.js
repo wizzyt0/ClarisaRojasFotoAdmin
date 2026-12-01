@@ -1,5 +1,5 @@
 import { requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { getAdminFileUrl } from "./r2-files.js?v=20261119-assistant-role";
 import { getCatalogFileUrl } from "./catalog.js";
 import { escapeHtml, showToast } from "./utils.js";
