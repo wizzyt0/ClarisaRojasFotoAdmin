@@ -41,6 +41,33 @@ function canva(string $path, string $token, ?array $body = null): array {
         $body === null ? null : json_encode($body, JSON_THROW_ON_ERROR));
 }
 
+function normalizeSchoolLevel(mixed $value): string {
+    if (!is_string($value) || !in_array($value, ['KINDER', 'PRIMARY'], true)) {
+        reply(400, ['message' => 'Selecciona Preescolar / Kinder o Primaria.']);
+    }
+    return $value;
+}
+
+function catalogDesignIds(array $headers, array $config, string $schoolLevel): array {
+    $url = $config['supabase_url'] . '/rest/v1/diploma_templates?' . http_build_query([
+        'select' => 'school_level,canva_url', 'is_active' => 'eq.true', 'limit' => 1000
+    ], '', '&', PHP_QUERY_RFC3986);
+    [$status, $rows] = upstream($url, $headers);
+    if ($status !== 200 || !is_array($rows) || !array_is_list($rows)) {
+        reply($status === 401 ? 401 : ($status === 403 ? 403 : 502), ['message' => 'No se pudo validar el catálogo de diplomas.']);
+    }
+    $ids = [];
+    foreach ($rows as $row) {
+        if (!is_array($row) || (($row['school_level'] ?? 'KINDER') ?: 'KINDER') !== $schoolLevel) continue;
+        $url = $row['canva_url'] ?? '';
+        if (!is_string($url) || !preg_match('~^https://www\.canva\.com/design/(DA[A-Za-z0-9_-]{6,50})(?:/|$)~', $url, $matches)) continue;
+        $requestedId = $matches[1];
+        $ids[$requestedId] = true;
+        $ids[TEMPLATE_SOURCES[$requestedId] ?? $requestedId] = true;
+    }
+    return $ids;
+}
+
 function approvedDesigns(string $token, string $cursor = ''): array {
     [$status, $response] = canva('/folders/' . TEMPLATE_FOLDER . '/items?' . http_build_query([
         'limit' => 100, 'item_types' => 'design', 'sort_by' => 'title_ascending',
@@ -194,13 +221,16 @@ if (!$connected) reply(409, ['message' => 'Conecta Canva (o vuelve a autorizarlo
 
 $token = $connection['token'];
 if ($action === 'autofill_catalog') {
+    $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
     $designIds = $input['design_ids'] ?? null;
     if (!is_array($designIds) || count($designIds) > 100) {
         reply(400, ['message' => 'La lista de diseños no es válida.']);
     }
+    $catalogIds = catalogDesignIds($headers, $config, $schoolLevel);
     $requested = [];
     foreach ($designIds as $id) {
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)) continue;
+        if (!isset($catalogIds[$id])) continue;
         $requested[$id] = TEMPLATE_SOURCES[$id] ?? $id;
     }
     $wanted = array_values(array_unique(array_values($requested)));
@@ -225,11 +255,16 @@ if ($action === 'autofill_catalog') {
     reply(200, ['designs' => $ready]);
 }
 if ($action === 'designs') {
+    $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
     $query = $input['query'] ?? '';
     $continuation = $input['continuation'] ?? '';
-    if (!is_string($query) || strlen($query) > 255 || !is_string($continuation) || strlen($continuation) > 512) {
+    $allowedIds = $input['allowed_design_ids'] ?? null;
+    if (!is_array($allowedIds) || count($allowedIds) > 100 || !is_string($query) || strlen($query) > 255 || !is_string($continuation) || strlen($continuation) > 512) {
         reply(400, ['message' => 'La búsqueda o la página solicitada no es válida.']);
     }
+    $catalogIds = catalogDesignIds($headers, $config, $schoolLevel);
+    $requestedIds = array_fill_keys(array_filter($allowedIds, static fn($id): bool => is_string($id) && preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)), true);
+    $allowedIds = array_intersect_key($requestedIds, $catalogIds);
     $response = approvedDesigns($token, $continuation);
     $items = [];
     foreach ($response['items'] as $item) {
@@ -247,6 +282,7 @@ if ($action === 'designs') {
             $item = $sourceResponse['design'];
             $id = $source;
         }
+        if (!isset($allowedIds[$id])) continue;
         $title = $item['title'] ?? 'Diseño sin título';
         $thumbnail = $item['thumbnail']['url'] ?? '';
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id) || !is_string($title)) continue;
@@ -270,6 +306,13 @@ if (in_array($action, ['prepare', 'create'], true) && isset(TEMPLATE_SOURCES[$de
     reply(409, ['message' => 'Esta copia ya no se usa. Pulsa Buscar diseños y selecciona la plantilla original.']);
 }
 if ($action === 'prepare') {
+    $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
+    $allowedIds = $input['allowed_design_ids'] ?? null;
+    if (!is_array($allowedIds) || count($allowedIds) > 100) reply(400, ['message' => 'La lista de plantillas del nivel no es válida.']);
+    $catalogIds = catalogDesignIds($headers, $config, $schoolLevel);
+    $requestedIds = array_fill_keys(array_filter($allowedIds, static fn($id): bool => is_string($id) && preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)), true);
+    $allowedIds = array_intersect_key($requestedIds, $catalogIds);
+    if (!isset($allowedIds[$design])) reply(422, ['message' => 'El diseño no está registrado para este nivel escolar.']);
     $cursor = '';
     $approved = false;
     for ($page = 0; $page < 10; $page++) {
@@ -292,7 +335,7 @@ if ($action === 'prepare') {
             reply(422, ['message' => 'La plantilla de Canva debe tener los campos de texto Alumno, Escuela, Director y Maestro.']);
         }
     }
-    $_SESSION['designs'][$design] = time() + 900;
+    $_SESSION['designs'][$design] = ['expires' => time() + 900, 'school_level' => $schoolLevel];
     reply(200, ['ready' => true]);
 }
 if (!in_array($action, ['create', 'poll', 'export', 'export_poll', 'export_pdf'], true)) reply(400, ['message' => 'Operación no disponible.']);
@@ -303,7 +346,11 @@ if (!is_string($key) || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89a
 $record = $_SESSION['jobs'][$key] ?? null;
 if ($action === 'create') {
     if ($record) reply(200, ['state' => $record['state']]);
-    if (($_SESSION['designs'][$design] ?? 0) < time()) reply(409, ['message' => 'Vuelve a validar el diseño antes de generar el lote.']);
+    $prepared = $_SESSION['designs'][$design] ?? null;
+    $schoolLevel = normalizeSchoolLevel($input['school_level'] ?? null);
+    if (!is_array($prepared) || ($prepared['expires'] ?? 0) < time() || ($prepared['school_level'] ?? '') !== $schoolLevel) {
+        reply(409, ['message' => 'Vuelve a validar el diseño para este nivel antes de generar el lote.']);
+    }
     foreach ($_SESSION['jobs'] ?? [] as $id => $old) {
         if (($old['created'] ?? 0) < time() - 86400) unset($_SESSION['jobs'][$id]);
     }

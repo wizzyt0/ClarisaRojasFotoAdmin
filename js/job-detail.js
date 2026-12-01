@@ -34,6 +34,10 @@ let assignments = [];
 let editors = [];
 let diplomaCanvaLinks = new Map();
 let diplomaCanvaLoadFailed = false;
+let diplomaAutofillStatus = "";
+let diplomaCanvaConnected = false;
+let diplomaCanvaAuthUrl = "";
+let diplomaCanvaWatch = null;
 let selectedWhatsappUrl = "";
 let currentMessage = "";
 const modal = document.querySelector("#detailModal");
@@ -50,6 +54,53 @@ function safeCanvaUrl(value) {
     return ["http:", "https:"].includes(url.protocol) ? url.href : "";
   } catch {
     return "";
+  }
+}
+
+async function callDiplomaCanva(action, data = {}) {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth?.session?.access_token) throw new Error("Vuelve a iniciar sesión en Clarisa Rojas.");
+  const response = await fetch("./diploma-canva.php", {
+    method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.session.access_token}` },
+    body: JSON.stringify({ action, ...data }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || "No se pudo consultar Canva.");
+  return result;
+}
+
+async function validatedDiplomaTemplates(rows, schoolLevel) {
+  diplomaCanvaConnected = false;
+  diplomaAutofillStatus = "";
+  try {
+    const status = await callDiplomaCanva("status");
+    diplomaCanvaConnected = status.connected === true;
+    if (!diplomaCanvaConnected) {
+      diplomaAutofillStatus = "Conecta Canva para cargar las plantillas Autofill aprobadas.";
+      return [];
+    }
+    if (!["KINDER", "PRIMARY"].includes(schoolLevel)) {
+      diplomaAutofillStatus = "Asigna a la escuela el nivel Preescolar / Kinder o Primaria para elegir diplomas.";
+      return [];
+    }
+    const ids = rows.map((row) => row.canva_url?.match(/\/design\/(DA[A-Za-z0-9_-]{6,50})(?:\/|$)/)?.[1]).filter(Boolean);
+    if (!ids.length) {
+      diplomaAutofillStatus = "No hay diseños vinculados a Canva en el catálogo de este nivel.";
+      return [];
+    }
+    const result = await callDiplomaCanva("autofill_catalog", { school_level: schoolLevel, design_ids: [...new Set(ids)] });
+    const validIds = new Set((result.designs || []).flatMap((entry) => [entry.requested_id, entry.design_id]));
+    const filtered = rows.filter((row) => {
+      const id = row.canva_url?.match(/\/design\/(DA[A-Za-z0-9_-]{6,50})(?:\/|$)/)?.[1];
+      return id && validIds.has(id);
+    });
+    if (!filtered.length) diplomaAutofillStatus = `No hay plantillas Autofill aprobadas para ${schoolLevel === "KINDER" ? "Preescolar / Kinder" : "Primaria"}.`;
+    return filtered;
+  } catch (error) {
+    diplomaAutofillStatus = error.message || "No se pudieron validar las plantillas Autofill.";
+    return [];
   }
 }
 
@@ -136,6 +187,7 @@ async function loadJob() {
     ]);
     diplomaTemplates = diplomaTemplates.filter((template) => template.is_active);
     folderTemplates = folderTemplates.filter((template) => template.is_active);
+    diplomaTemplates = await validatedDiplomaTemplates(diplomaTemplates, schoolLevel);
   }
   try {
     printItems = job.job_type === "SCHOOL_GRADUATION" && !isChristmasJob()
@@ -383,7 +435,8 @@ function renderAdminCatalogPicker(item) {
   const kind = isDiploma ? "diploma" : "folder";
   const currentId = item.selected_file_id || "";
   const table = isDiploma ? "diploma_templates" : "folder_templates";
-  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}"><div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" data-admin-template-thumb="${table}:${template.id}" role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">Cargando miniatura</span><strong>${escapeHtml(template.name)}</strong></button>`).join("")}</div><div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
+  const canvaControls = isDiploma ? `<div class="actions"><button class="btn" type="button" data-connect-diploma-canva ${diplomaCanvaConnected ? "hidden" : ""}>${diplomaCanvaAuthUrl ? "Reconectar Canva" : "Conectar Canva"}</button><a class="btn" data-authorize-diploma-canva href="${escapeHtml(diplomaCanvaAuthUrl)}" target="_blank" rel="noopener noreferrer" ${diplomaCanvaAuthUrl ? "" : "hidden"}>Autorizar en Canva</a><span class="muted" role="status">${escapeHtml(diplomaCanvaConnected ? "Canva conectado; mostrando solo plantillas Autofill aprobadas." : diplomaAutofillStatus)}</span></div>` : "";
+  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}">${canvaControls}<div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" data-admin-template-thumb="${table}:${template.id}" role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">Cargando miniatura</span><strong>${escapeHtml(template.name)}</strong></button>`).join("")}</div><div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length || isDiploma ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
 }
 
 function renderAssignmentSummary(item) {
@@ -1098,6 +1151,36 @@ form.addEventListener("submit", async (event) => {
 document.addEventListener("click", async (event) => {
   if (isReadOnlyAssistant && !event.target.closest("[data-preview-r2-file], [data-open-catalog-file]")) return;
   try {
+    const connectDiplomaCanva = event.target.closest("[data-connect-diploma-canva]");
+    if (connectDiplomaCanva) {
+      connectDiplomaCanva.disabled = true;
+      const { url } = await callDiplomaCanva("connect");
+      const authorization = new URL(url);
+      if (authorization.origin !== "https://www.canva.com" || authorization.pathname !== "/api/oauth/authorize") throw new Error("Destino de autorización no válido.");
+      diplomaCanvaAuthUrl = authorization.href;
+      await loadJob();
+      if (diplomaCanvaWatch) clearInterval(diplomaCanvaWatch);
+      let checks = 0;
+      diplomaCanvaWatch = setInterval(async () => {
+        if (document.visibilityState !== "visible") return;
+        checks += 1;
+        try {
+          const state = await callDiplomaCanva("status");
+          if (state.connected) {
+            clearInterval(diplomaCanvaWatch);
+            diplomaCanvaWatch = null;
+            diplomaCanvaAuthUrl = "";
+            await loadJob();
+          } else if (checks >= 100) {
+            clearInterval(diplomaCanvaWatch);
+            diplomaCanvaWatch = null;
+          }
+        } catch (error) {
+          diplomaAutofillStatus = error.message || "No se pudo revisar la conexión con Canva.";
+        }
+      }, 3000);
+      return;
+    }
     const catalogButton = event.target.closest("[data-open-catalog-file]");
     if (event.target.matches("[data-close-modal]")) modal.classList.add("hidden");
     if (event.target.matches("#newSchoolGroupBtn")) openGroupForm();

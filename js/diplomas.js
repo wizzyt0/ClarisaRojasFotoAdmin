@@ -12,7 +12,7 @@ const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
 document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
 document.querySelector("#newDiplomaBtn").hidden = !canManage;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-canva-controls-visible");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-school-level-flow");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 
@@ -25,6 +25,7 @@ const modal = document.querySelector("#diplomaModal");
 const form = document.querySelector("#diplomaForm");
 let droppedDesignFile = null;
 const schoolLevelLabel = (value) => ({ KINDER: "Preescolar / Kinder", PRIMARY: "Primaria", SECONDARY: "Secundaria" }[value] || "Sin nivel");
+const templateLevel = (template, table = catalogTable) => template.school_level || (table === "diploma_templates" ? "KINDER" : "");
 const safeCanvaUrl = (value) => {
   try {
     const rawUrl = String(value || "").trim();
@@ -61,7 +62,7 @@ function render() {
 async function refreshAutofillTemplates() {
   if (isFolders) return;
   const sequence = ++autofillRefreshSequence;
-  const linked = templates.filter((template) => template.is_active).map((template) => ({ template, id: canvaDesignId(template.canva_url) })).filter(({ id }) => id);
+  const linked = templates.filter((template) => template.is_active).map((template) => ({ template, schoolLevel: templateLevel(template), id: canvaDesignId(template.canva_url) })).filter(({ id }) => id);
   autofillTemplates = [];
   catalogFilterMessage = "Verificando plantillas compatibles con Autofill…";
   render();
@@ -74,23 +75,27 @@ async function refreshAutofillTemplates() {
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData?.session?.access_token;
     if (!accessToken) throw new Error("Vuelve a iniciar sesión en Clarisa Rojas.");
-    const response = await fetch("./diploma-canva.php", {
-      method: "POST",
-      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ action: "autofill_catalog", design_ids: [...new Set(linked.map(({ id }) => id))] })
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(result?.message || "No se pudieron validar las plantillas de Autofill.");
+    const results = await Promise.all([...new Set(linked.map(({ schoolLevel }) => schoolLevel))].map(async (schoolLevel) => {
+      if (!["KINDER", "PRIMARY"].includes(schoolLevel)) return [];
+      const response = await fetch("./diploma-canva.php", {
+        method: "POST",
+        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ action: "autofill_catalog", school_level: schoolLevel, design_ids: [...new Set(linked.filter((entry) => entry.schoolLevel === schoolLevel).map(({ id }) => id))] })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || "No se pudieron validar las plantillas de Autofill.");
+      return result.designs || [];
+    }));
     if (sequence !== autofillRefreshSequence) return;
-    const canonicalByRequested = new Map((result.designs || []).map((entry) => [entry.requested_id, entry.design_id]));
+    const canonicalByRequested = new Map(results.flat().map((entry) => [entry.requested_id, entry.design_id]));
     const seen = new Set();
-    autofillTemplates = linked.flatMap(({ template, id }) => {
+    autofillTemplates = linked.flatMap(({ template, schoolLevel, id }) => {
       const canonicalId = canonicalByRequested.get(id);
       if (!canonicalId) return [];
-      const uniqueKey = `${canonicalId}:${template.school_level || ""}`;
+      const uniqueKey = `${canonicalId}:${schoolLevel}`;
       if (seen.has(uniqueKey)) return [];
       seen.add(uniqueKey);
-      return [{ ...template, autofill_canva_url: `https://www.canva.com/design/${canonicalId}/edit` }];
+      return [{ ...template, school_level: schoolLevel, autofill_canva_url: `https://www.canva.com/design/${canonicalId}/edit` }];
     });
     if (!autofillTemplates.length) catalogFilterMessage = "No hay diseños aprobados en Canva con los cuatro campos de Autofill: Alumno, Escuela, Director y Maestro.";
   } catch (error) {
@@ -112,7 +117,7 @@ function renderCatalogGroup(rows, table) {
 }
 
 function renderSection(title, schoolLevel, sourceRows, table) {
-  const rows = schoolLevel ? sourceRows.filter((template) => template.school_level === schoolLevel) : sourceRows.filter((template) => !["KINDER", "PRIMARY", "SECONDARY"].includes(template.school_level));
+  const rows = schoolLevel ? sourceRows.filter((template) => templateLevel(template, table) === schoolLevel) : sourceRows.filter((template) => !["KINDER", "PRIMARY", "SECONDARY"].includes(templateLevel(template, table)));
   return `<section class="catalog-subsection"><div class="page-header"><h3>${title}</h3><span class="badge">${rows.length}</span></div>${rows.length ? `<div class="catalog-grid">${rows.map((template) => renderTemplateCard(template, table)).join("")}</div>` : `<div class="empty-state">No hay diseños en esta sección.</div>`}</section>`;
 }
 
@@ -120,7 +125,7 @@ function renderTemplateCard(template, table) {
   const isPdf = template.content_type === "application/pdf" || /\.pdf$/i.test(template.file_name || "");
   const preview = `<button class="catalog-preview-large design-catalog-preview" data-open-catalog-file="${table}:${template.id}" type="button" aria-label="Ver ${escapeHtml(template.name)}"><span role="status"${isPdf ? "" : ` data-catalog-thumb="${table}:${template.id}"`}>${isPdf ? "PDF" : "Cargando…"}</span></button>`;
   if (!canManage) {
-    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)}</p>${preview}</article>`;
+    return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(templateLevel(template, table))}</p>${preview}</article>`;
   }
   const canvaUrl = safeCanvaUrl(template.autofill_canva_url || template.canva_url);
   if (table === "diploma_templates") {
@@ -133,7 +138,7 @@ function renderTemplateCard(template, table) {
     return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3>${preview}<div class="actions">${canvaAction}<button class="btn btn-danger" data-delete-template="${template.id}" data-table="${table}">Eliminar</button></div></article>`;
   }
   const deleteButton = `<button class="btn btn-danger" data-delete-template="${template.id}" data-table="${table}">Eliminar</button>`;
-  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)} · ${escapeHtml(template.file_name)} · ${formatDateTime(template.created_at)}</p></div><span class="badge">${template.is_active ? "Activo" : "Inactivo"}</span></div>${preview}<div class="actions"><button class="btn" data-open-catalog-file="${table}:${template.id}">Abrir</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="KINDER">Mover a preescolar</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="PRIMARY">Mover a primaria</button><button class="btn ${template.is_active ? "btn-danger" : ""}" data-toggle-template="${template.id}" data-table="${table}" data-active="${template.is_active ? "false" : "true"}">${template.is_active ? "Desactivar" : "Activar"}</button>${deleteButton}</div></article>`;
+    return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(templateLevel(template, table))} · ${escapeHtml(template.file_name)} · ${formatDateTime(template.created_at)}</p></div><span class="badge">${template.is_active ? "Activo" : "Inactivo"}</span></div>${preview}<div class="actions"><button class="btn" data-open-catalog-file="${table}:${template.id}">Abrir</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="KINDER">Mover a preescolar</button><button class="btn" data-set-level="${template.id}" data-table="${table}" data-level="PRIMARY">Mover a primaria</button><button class="btn ${template.is_active ? "btn-danger" : ""}" data-toggle-template="${template.id}" data-table="${table}" data-active="${template.is_active ? "false" : "true"}">${template.is_active ? "Desactivar" : "Activar"}</button>${deleteButton}</div></article>`;
 }
 
 const pendingThumbs = new Map();

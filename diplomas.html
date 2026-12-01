@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diplomas | Clarisa Rojas Fotografia</title>
   <link rel="stylesheet" href="css/styles.css?v=20261128-design-thumbnails">
-  <link rel="stylesheet" href="css/diploma-workflow.css?v=20261130-only-autofill">
+  <link rel="stylesheet" href="css/diploma-workflow.css?v=20261201-school-level-flow">
 </head>
 <body>
   <div class="app-shell">
@@ -15,6 +15,7 @@
         <div class="page-header"><h1 class="page-title">Diplomas</h1></div>
         <section id="diplomaWorkflow" class="diploma-workflow" hidden>
           <h2>Generar diplomas</h2>
+          <label class="roster-level-select">Nivel escolar del lote<select id="rosterSchoolLevel" class="select"><option value="KINDER">Preescolar / Kinder</option><option value="PRIMARY">Primaria</option></select></label>
           <input type="file" id="rosterFile" accept=".pdf,application/pdf" hidden>
           <button type="button" id="rosterDrop" class="dropzone btn"><strong>Seleccionar o arrastrar el padrón PDF</strong></button>
           <p id="rosterStatus" class="muted" role="status" aria-live="polite"></p>
@@ -28,7 +29,7 @@
                 <a class="btn" id="rosterEditTemplate" target="_blank" rel="noopener noreferrer" hidden>Editar plantilla en Canva</a>
               </div>
               <p id="rosterConnectionStatus" class="muted" role="status"></p>
-              <div class="roster-design-search" id="rosterDesignSearchControls">
+              <div class="roster-design-search" id="rosterDesignSearchControls" hidden>
                 <label>Buscar entre las plantillas aprobadas<input class="input" id="rosterDesignSearch" type="search" maxlength="255" placeholder="Nombre del diseño"></label>
                 <button type="button" class="btn" id="rosterLoadCanvaDesigns">Buscar diseños</button>
               </div>
@@ -36,7 +37,7 @@
               <div id="rosterDesignOptions" class="roster-design-grid" role="radiogroup" aria-labelledby="rosterDesignTitle"></div>
               <button type="button" class="btn" id="rosterMoreDesigns" hidden>Cargar más diseños</button>
               <input id="rosterDesign" type="hidden" value="">
-              <details class="roster-direct-design" id="rosterDirectDesign">
+              <details class="roster-direct-design" id="rosterDirectDesign" hidden>
                 <summary>Usar el enlace de una plantilla aprobada</summary>
                 <label>Enlace completo del editor de Canva<input class="input" id="rosterDesignUrl" type="url" maxlength="2048" placeholder="https://www.canva.com/design/DA…/edit"></label>
               </details>
@@ -96,6 +97,6 @@
     </div>
     <div id="designPreviewBody" class="package-photo-body" role="status"></div>
   </dialog>
-  <script type="module" src="js/diplomas.js?v=20261130-canva-controls-visible"></script>
+  <script type="module" src="js/diplomas.js?v=20261201-school-level-flow"></script>
 </body>
 </html>
