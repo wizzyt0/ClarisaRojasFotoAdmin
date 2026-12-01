@@ -197,6 +197,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
       const result = await callCanva("designs", { query: designSearch, continuation: append ? designContinuation : "" });
       renderDesigns(result.items || [], append);
       designContinuation = result.continuation || "";
+      document.dispatchEvent(new CustomEvent("diploma-autofill-scan"));
       toggleDesignGallery(!changeDesign.hidden);
     } catch (error) {
       designStatus.textContent = error.message || "No se pudieron cargar los diseños de Canva.";

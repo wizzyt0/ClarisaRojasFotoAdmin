@@ -12,11 +12,14 @@ const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
 document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
 document.querySelector("#newDiplomaBtn").hidden = !canManage;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-autofill-primary");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-only-autofill");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 
 let templates = [];
+let autofillTemplates = [];
+let catalogFilterMessage = "";
+let autofillRefreshSequence = 0;
 let editingCanvaId = null;
 const modal = document.querySelector("#diplomaModal");
 const form = document.querySelector("#diplomaForm");
@@ -32,6 +35,7 @@ const safeCanvaUrl = (value) => {
     return "";
   }
 };
+const canvaDesignId = (value) => safeCanvaUrl(value).match(/\/design\/(DA[A-Za-z0-9_-]{6,50})(?:\/|$)/)?.[1] || "";
 
 if (canManage) bindFileDropzone(document.querySelector("#catalogDesignDropzone"), form.file, async (files) => {
   droppedDesignFile = files[0] || null;
@@ -47,11 +51,56 @@ if (canManage) bindFileDropzone(document.querySelector("#catalogDesignDropzone")
 });
 
 function render() {
+  const rows = isFolders ? templates : autofillTemplates;
   document.querySelector("#diplomaTemplates").innerHTML = `
-    <section class="catalog-section">${renderCatalogGroup(templates, catalogTable)}</section>
+    <section class="catalog-section">${!isFolders && !rows.length ? `<div class="empty-state">${escapeHtml(catalogFilterMessage || "No hay diseños de diploma con Autofill disponibles.")}</div>` : renderCatalogGroup(rows, catalogTable)}</section>
   `;
   hydrateThumbs();
 }
+
+async function refreshAutofillTemplates() {
+  if (isFolders) return;
+  const sequence = ++autofillRefreshSequence;
+  const linked = templates.filter((template) => template.is_active).map((template) => ({ template, id: canvaDesignId(template.canva_url) })).filter(({ id }) => id);
+  autofillTemplates = [];
+  catalogFilterMessage = "Verificando plantillas compatibles con Autofill…";
+  render();
+  if (!linked.length) {
+    catalogFilterMessage = "Agrega el diseño a Plantillas de diplomas en Canva con los cuatro campos y vincúlalo al subirlo al catálogo.";
+    render();
+    return;
+  }
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) throw new Error("Vuelve a iniciar sesión en Clarisa Rojas.");
+    const response = await fetch("./diploma-canva.php", {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ action: "autofill_catalog", design_ids: [...new Set(linked.map(({ id }) => id))] })
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.message || "No se pudieron validar las plantillas de Autofill.");
+    if (sequence !== autofillRefreshSequence) return;
+    const canonicalByRequested = new Map((result.designs || []).map((entry) => [entry.requested_id, entry.design_id]));
+    const seen = new Set();
+    autofillTemplates = linked.flatMap(({ template, id }) => {
+      const canonicalId = canonicalByRequested.get(id);
+      if (!canonicalId) return [];
+      const uniqueKey = `${canonicalId}:${template.school_level || ""}`;
+      if (seen.has(uniqueKey)) return [];
+      seen.add(uniqueKey);
+      return [{ ...template, autofill_canva_url: `https://www.canva.com/design/${canonicalId}/edit` }];
+    });
+    if (!autofillTemplates.length) catalogFilterMessage = "No hay diseños aprobados en Canva con los cuatro campos de Autofill: Alumno, Escuela, Director y Maestro.";
+  } catch (error) {
+    if (sequence !== autofillRefreshSequence) return;
+    catalogFilterMessage = error.message || "No se pudieron validar las plantillas de Autofill.";
+  }
+  render();
+}
+
+document.addEventListener("diploma-autofill-scan", refreshAutofillTemplates);
 
 function renderCatalogGroup(rows, table) {
   return `
@@ -73,7 +122,7 @@ function renderTemplateCard(template, table) {
   if (!canManage) {
     return `<article class="catalog-card diploma-catalog-card"><h3>${escapeHtml(template.name)}</h3><p class="muted">${schoolLevelLabel(template.school_level)}</p>${preview}</article>`;
   }
-  const canvaUrl = safeCanvaUrl(template.canva_url);
+  const canvaUrl = safeCanvaUrl(template.autofill_canva_url || template.canva_url);
   if (table === "diploma_templates") {
     const isEditingCanva = editingCanvaId === template.id;
     const canvaAction = isEditingCanva
@@ -155,9 +204,10 @@ async function openDesign(table, fileId) {
 
 async function load() {
   templates = await (isFolders ? getFolderTemplates() : getDiplomaTemplates());
-  render();
-  if (!isFolders) {
-    document.dispatchEvent(new CustomEvent("diploma-designs", { detail: templates }));
+  if (isFolders) render();
+  else {
+    await refreshAutofillTemplates();
+    document.dispatchEvent(new CustomEvent("diploma-designs", { detail: autofillTemplates }));
   }
 }
 

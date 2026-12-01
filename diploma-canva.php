@@ -54,6 +54,21 @@ function approvedDesigns(string $token, string $cursor = ''): array {
     return $response;
 }
 
+function hasAutofillFields(string $token, string $designId): bool {
+    $cached = $_SESSION['autofill_validation'][$designId] ?? null;
+    if (is_array($cached) && ($cached['expires'] ?? 0) > time()) return (bool) ($cached['valid'] ?? false);
+    [$status, $response] = canva('/designs/' . rawurlencode($designId) . '/dataset', $token);
+    if ($status === 401) reply(409, ['message' => 'La conexión con Canva venció. Vuelve a conectarla.']);
+    if ($status === 403) reply(403, ['message' => 'Canva no permitió validar los campos. Revisa el permiso design:content:read.']);
+    if ($status !== 200) return false;
+    $valid = true;
+    foreach (DIPLOMA_FIELDS as $field) {
+        if (($response['dataset'][$field]['type'] ?? '') !== 'text') $valid = false;
+    }
+    $_SESSION['autofill_validation'][$designId] = ['valid' => $valid, 'expires' => time() + 900];
+    return $valid;
+}
+
 function streamDiplomaPdf(string $url): never {
     if (!preg_match('~^https://export-download\.canva\.com/[^\s]+$~D', $url)) {
         reply(502, ['message' => 'Canva devolvió una dirección de descarga no reconocida.']);
@@ -178,6 +193,37 @@ if ($action === 'connect') {
 if (!$connected) reply(409, ['message' => 'Conecta Canva (o vuelve a autorizarlo si venció la sesión).']);
 
 $token = $connection['token'];
+if ($action === 'autofill_catalog') {
+    $designIds = $input['design_ids'] ?? null;
+    if (!is_array($designIds) || count($designIds) > 100) {
+        reply(400, ['message' => 'La lista de diseños no es válida.']);
+    }
+    $requested = [];
+    foreach ($designIds as $id) {
+        if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id)) continue;
+        $requested[$id] = TEMPLATE_SOURCES[$id] ?? $id;
+    }
+    $wanted = array_values(array_unique(array_values($requested)));
+    $approved = [];
+    $cursor = '';
+    for ($page = 0; $page < 10 && count($approved) < count($wanted); $page++) {
+        $folder = approvedDesigns($token, $cursor);
+        foreach ($folder['items'] as $item) {
+            $folderId = $item['design']['id'] ?? '';
+            if (($item['type'] ?? '') !== 'design' || !is_string($folderId)) continue;
+            $canonicalId = TEMPLATE_SOURCES[$folderId] ?? $folderId;
+            if (in_array($canonicalId, $wanted, true)) $approved[$canonicalId] = true;
+        }
+        $cursor = $folder['continuation'] ?? '';
+        if (!is_string($cursor) || $cursor === '') break;
+    }
+    $ready = [];
+    foreach ($requested as $requestedId => $canonicalId) {
+        if (empty($approved[$canonicalId])) continue;
+        if (hasAutofillFields($token, $canonicalId)) $ready[] = ['requested_id' => $requestedId, 'design_id' => $canonicalId];
+    }
+    reply(200, ['designs' => $ready]);
+}
 if ($action === 'designs') {
     $query = $input['query'] ?? '';
     $continuation = $input['continuation'] ?? '';
@@ -204,6 +250,7 @@ if ($action === 'designs') {
         $title = $item['title'] ?? 'Diseño sin título';
         $thumbnail = $item['thumbnail']['url'] ?? '';
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id) || !is_string($title)) continue;
+        if (!hasAutofillFields($token, $id)) continue;
         if (trim($query) !== '' && preg_match('/' . preg_quote(trim($query), '/') . '/iu', $title) !== 1) continue;
         if (!is_string($thumbnail) || !preg_match('~^https://[a-z0-9.-]+\.canva\.com/[^\s]+$~iD', $thumbnail)) $thumbnail = '';
         $items[$id] = ['id' => $id, 'title' => $title, 'thumbnail_url' => $thumbnail,

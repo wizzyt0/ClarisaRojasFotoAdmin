@@ -77,6 +77,12 @@ Para agregar otro diseño de Autofill:
    Esa carga agrega la ficha/preview al catálogo web; por sí sola no crea el diseño
    de Canva ni lo agrega a Autofill.
 
+La sección **Plantillas de diploma con Autofill** solo muestra fichas activas cuyo
+enlace corresponde a un diseño en la carpeta aprobada y Canva confirma los cuatro
+campos. Las fichas antiguas que no cumplen esa verificación quedan ocultas, no se
+eliminan de la base de datos. Al agregar una ficha nueva, el enlace de Canva es
+obligatorio; la tarjeta aparece después de que Canva la aprueba y pasa la validación.
+
 Los diseños adicionales siguen disponibles como opciones; la marca de principal
 solo identifica y prioriza el original acordado. El PDF del padrón se sigue leyendo
 localmente y nunca se manda a Canva.
