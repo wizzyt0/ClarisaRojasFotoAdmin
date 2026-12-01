@@ -24,7 +24,26 @@ function schoolLevelOptions(selected = "") {
   ].map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`).join("");
 }
 
+function localDateString(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addOneCalendarMonth(dateString) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const targetYear = month === 12 ? year + 1 : year;
+  const targetMonth = month === 12 ? 1 : month + 1;
+  const targetDay = Math.min(day, new Date(targetYear, targetMonth, 0).getDate());
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${targetYear}-${pad(targetMonth)}-${pad(targetDay)}`;
+}
+
 function renderForm(client = {}, profile = {}) {
+  const defaultLastContactDate = editingClient ? (profile.last_contact_date || "") : localDateString();
+  const defaultNextFollowUpDate = editingClient
+    ? (profile.next_follow_up_date || "")
+    : addOneCalendarMonth(defaultLastContactDate);
+  const lockedCreationDates = editingClient ? "" : "readonly";
   if (currentUser?.staffRole === "assistant") {
     form.innerHTML = `
       <div class="form-grid">
@@ -39,10 +58,9 @@ function renderForm(client = {}, profile = {}) {
         <label class="form-group"><span>Nombre de maestra</span><input class="input" name="teacher_name" value="${escapeHtml(profile.teacher_name)}"></label>
         <label class="form-group"><span>Teléfono de maestra</span><input class="input" name="teacher_phone" value="${escapeHtml(profile.teacher_phone)}"></label>
         <label class="form-group"><span>Contacto principal</span><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></label>
-        <label class="form-group"><span>Teléfono de contacto principal</span><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></label>
         <label class="form-group"><span>Grupo / grado</span><input class="input" name="grade_or_class" value="${escapeHtml(profile.grade_or_class)}"></label>
-        <label class="form-group"><span>Último contacto</span><input class="input" type="date" name="last_contact_date" value="${escapeHtml(profile.last_contact_date)}"></label>
-        <label class="form-group"><span>Próximo seguimiento</span><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></label>
+        <label class="form-group"><span>Último contacto</span><input class="input" type="date" name="last_contact_date" value="${escapeHtml(defaultLastContactDate)}" ${lockedCreationDates}></label>
+        <label class="form-group"><span>Próximo seguimiento</span><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(defaultNextFollowUpDate)}" ${lockedCreationDates}></label>
         <label class="form-group"><span>Estado de seguimiento</span><select class="select" name="follow_up_status">${options(FOLLOW_UP_STATUSES, profile.follow_up_status || "NEW_CONTACT")}</select></label>
       </div></section>` : ""}
       <button class="btn btn-primary" type="submit">Guardar cambios</button>`;
@@ -64,9 +82,8 @@ function renderForm(client = {}, profile = {}) {
         <div class="form-group"><label>WhatsApp contacto</label><input class="input" name="contact_phone" value="${escapeHtml(profile.contact_phone || profile.teacher_phone)}"></div>
         <div class="form-group"><label>Correo contacto</label><input class="input" type="email" name="contact_email" value="${escapeHtml(profile.contact_email || client.email)}"></div>
         <label class="form-group"><span>Contacto principal</span><input class="input" name="principal_name" value="${escapeHtml(profile.principal_name)}"></label>
-        <label class="form-group"><span>Teléfono de contacto principal</span><input class="input" name="principal_phone" value="${escapeHtml(profile.principal_phone)}"></label>
-        <div class="form-group"><label>Último contacto</label><input class="input" type="date" name="last_contact_date" value="${escapeHtml(profile.last_contact_date)}"></div>
-        <div class="form-group"><label>Próximo seguimiento</label><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(profile.next_follow_up_date)}"></div>
+        <div class="form-group"><label>Último contacto</label><input class="input" type="date" name="last_contact_date" value="${escapeHtml(defaultLastContactDate)}" ${lockedCreationDates}></div>
+        <div class="form-group"><label>Próximo seguimiento</label><input class="input" type="date" name="next_follow_up_date" value="${escapeHtml(defaultNextFollowUpDate)}" ${lockedCreationDates}></div>
         <div class="form-group"><label>Estado</label><select class="select" name="follow_up_status">${options(FOLLOW_UP_STATUSES, profile.follow_up_status || "NEW_CONTACT")}</select></div>
       </div>
     </section>
@@ -134,13 +151,13 @@ form.addEventListener("submit", async (event) => {
     }).eq("id", editingClient.id);
     if (update.error) return showToast(`No se pudieron guardar los datos: ${update.error.message}`, "error");
     if (editingClient.client_type === "SCHOOL_GRADUATION") {
-      const { data: profile } = await supabase.from("school_profiles").select("id, commercial_notes").eq("client_id", editingClient.id).maybeSingle();
+      const { data: profile } = await supabase.from("school_profiles").select("id, commercial_notes, principal_phone").eq("client_id", editingClient.id).maybeSingle();
       if (profile) {
         const profileUpdate = await supabase.from("school_profiles").update({
           school_name: values.name.trim(), contact_name: values.contact_name || null, contact_phone: values.contact_phone || null,
           contact_email: values.contact_email || null, teacher_name: values.teacher_name || null,
           teacher_phone: values.teacher_phone || null, principal_name: values.principal_name || null,
-          principal_phone: values.principal_phone || null, grade_or_class: values.grade_or_class || null,
+          principal_phone: profile.principal_phone ?? null, grade_or_class: values.grade_or_class || null,
           last_contact_date: values.last_contact_date || null, next_follow_up_date: values.next_follow_up_date || null,
           follow_up_status: values.follow_up_status || "NEW_CONTACT", commercial_notes: profile.commercial_notes ?? null
         }).eq("id", profile.id);
@@ -190,15 +207,15 @@ form.addEventListener("submit", async (event) => {
       teacher_name: null,
       teacher_phone: null,
       principal_name: data.principal_name || null,
-      principal_phone: data.principal_phone || null,
       grade_or_class: null,
       student_count: null,
       last_contact_date: data.last_contact_date || null,
       next_follow_up_date: data.next_follow_up_date || null,
       follow_up_status: data.follow_up_status || "NEW_CONTACT",
     };
-    const { data: existing } = await supabase.from("school_profiles").select("id, commercial_notes").eq("client_id", saved.id).maybeSingle();
+    const { data: existing } = await supabase.from("school_profiles").select("id, commercial_notes, principal_phone").eq("client_id", saved.id).maybeSingle();
     profilePayload.commercial_notes = existing?.commercial_notes ?? null;
+    profilePayload.principal_phone = existing?.principal_phone ?? null;
     const result = existing
       ? await supabase.from("school_profiles").update(profilePayload).eq("id", existing.id)
       : await supabase.from("school_profiles").insert(profilePayload);
