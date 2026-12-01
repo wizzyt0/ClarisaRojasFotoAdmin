@@ -85,6 +85,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
   const changeDesign = get("rosterChangeDesign"), selectAll = get("rosterSelectAll");
   const editTemplate = get("rosterEditTemplate");
   const connectionStatus = get("rosterConnectionStatus");
+  get("rosterCanvaDesignControls").hidden = !canGenerate;
   const download = get("rosterDownloadPdf"), pdfStatus = get("rosterPdfStatus");
   let selectedRows = [];
   let busy = false;
@@ -197,6 +198,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
       const result = await callCanva("designs", { query: designSearch, continuation: append ? designContinuation : "" });
       renderDesigns(result.items || [], append);
       designContinuation = result.continuation || "";
+      connectionStatus.textContent = "Canva está conectado.";
       document.dispatchEvent(new CustomEvent("diploma-autofill-scan"));
       toggleDesignGallery(!changeDesign.hidden);
     } catch (error) {
@@ -390,8 +392,6 @@ export function initDiplomaWorkflow({ canGenerate }) {
   });
   if (!canGenerate) {
     form.addEventListener("submit", (event) => event.preventDefault());
-    design.parentElement.hidden = true;
-    designUrl.parentElement.hidden = true;
     return;
   }
   form.addEventListener("input", ({ target }) => { if (target !== confirm) confirm.checked = false; });
@@ -413,6 +413,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
     }
   });
   callCanva("status").then(({ connected }) => {
+    connectionStatus.textContent = connected ? "Canva está conectado." : "Conecta Canva para ver tus plantillas Autofill.";
     if (connected) loadCanvaDesigns();
     else designStatus.textContent = "Conecta Canva para ver tus diseños y sus miniaturas.";
   }).catch((error) => { designStatus.textContent = error.message; });

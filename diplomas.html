@@ -18,18 +18,7 @@
           <input type="file" id="rosterFile" accept=".pdf,application/pdf" hidden>
           <button type="button" id="rosterDrop" class="dropzone btn"><strong>Seleccionar o arrastrar el padrón PDF</strong></button>
           <p id="rosterStatus" class="muted" role="status" aria-live="polite"></p>
-          <ul id="rosterWarnings" class="roster-warnings" hidden></ul>
-          <form id="rosterReview" autocomplete="off" spellcheck="false" hidden>
-            <div class="roster-fields">
-              <label>Escuela<input class="input" id="rosterSchool" autocorrect="off" required maxlength="200"></label>
-              <label>Director<input class="input" id="rosterDirector" autocorrect="off" required maxlength="200"></label>
-              <label>Maestra o maestro del grupo<input class="input" id="rosterTeacher" autocorrect="off" required maxlength="200"></label>
-            </div>
-            <div class="roster-teacher-source">
-              <button type="button" class="btn" id="rosterFindTeacher">Buscar en grupos registrados</button>
-              <label id="rosterGroupField" hidden>Trabajo y grupo<select class="select" id="rosterGroup"></select></label>
-              <span id="rosterTeacherStatus" class="muted" role="status"></span>
-            </div>
+          <div id="rosterCanvaDesignControls">
             <section class="roster-design-picker" aria-labelledby="rosterDesignTitle">
               <div class="roster-design-header">
                 <h3 id="rosterDesignTitle">Elige el diseño</h3>
@@ -52,6 +41,19 @@
                 <label>Enlace completo del editor de Canva<input class="input" id="rosterDesignUrl" type="url" maxlength="2048" placeholder="https://www.canva.com/design/DA…/edit"></label>
               </details>
             </section>
+          </div>
+          <ul id="rosterWarnings" class="roster-warnings" hidden></ul>
+          <form id="rosterReview" autocomplete="off" spellcheck="false" hidden>
+            <div class="roster-fields">
+              <label>Escuela<input class="input" id="rosterSchool" autocorrect="off" required maxlength="200"></label>
+              <label>Director<input class="input" id="rosterDirector" autocorrect="off" required maxlength="200"></label>
+              <label>Maestra o maestro del grupo<input class="input" id="rosterTeacher" autocorrect="off" required maxlength="200"></label>
+            </div>
+            <div class="roster-teacher-source">
+              <button type="button" class="btn" id="rosterFindTeacher">Buscar en grupos registrados</button>
+              <label id="rosterGroupField" hidden>Trabajo y grupo<select class="select" id="rosterGroup"></select></label>
+              <span id="rosterTeacherStatus" class="muted" role="status"></span>
+            </div>
             <div class="roster-list-controls">
               <label>Alumnos visibles<select class="select" id="rosterVisibleCount" aria-label="Cantidad de alumnos visibles">
                 <option value="5">5 alumnos</option><option value="10">10 alumnos</option><option value="20">20 alumnos</option><option value="all">Todos</option>
@@ -94,6 +96,6 @@
     </div>
     <div id="designPreviewBody" class="package-photo-body" role="status"></div>
   </dialog>
-  <script type="module" src="js/diplomas.js?v=20261130-only-autofill"></script>
+  <script type="module" src="js/diplomas.js?v=20261130-canva-controls-visible"></script>
 </body>
 </html>
