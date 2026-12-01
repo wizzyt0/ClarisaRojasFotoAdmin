@@ -75,8 +75,10 @@ Para agregar otro diseño de Autofill:
    de Canva automáticamente y solo muestra diseños con los cuatro campos. No hace
    falta registrar fichas en Clarisa ni volver a subir imágenes.
 
-El catálogo de selección en Trabajos conserva sus fichas y permisos existentes.
-El selector de generación de Diplomas no depende de esas fichas.
+En **Trabajos → Grupos y maestras → Diploma**, la cuenta propietaria ve la misma
+galería, filtrada por el nivel de la escuela. Al guardar, el grupo conserva una
+referencia al diseño de Canva, sin subir ningún archivo. Las selecciones anteriores
+y el catálogo público de la maestra no cambian.
 
 Los diseños adicionales siguen disponibles como opciones; la marca de principal
 solo identifica y prioriza el original acordado. El PDF del padrón se sigue leyendo
