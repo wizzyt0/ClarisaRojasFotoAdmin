@@ -80,6 +80,12 @@ galería, filtrada por el nivel de la escuela. Al guardar, el grupo conserva una
 referencia al diseño de Canva, sin subir ningún archivo. Las selecciones anteriores
 y el catálogo público de la maestra no cambian.
 
+Si la maestra ya eligió una muestra pública, selecciona su equivalente de Canva
+y pulsa **Vincular a Autofill**. El vínculo se guarda por muestra y se reutiliza
+en otros grupos; no cambia la elección ni la imagen pública. **Generar con la
+plantilla vinculada** abre Diplomas con esa plantilla seleccionada si sigue
+aprobada para el nivel. **Cambiar elección del grupo** es una acción separada.
+
 Los diseños adicionales siguen disponibles como opciones; la marca de principal
 solo identifica y prioriza el original acordado. El PDF del padrón se sigue leyendo
 localmente y nunca se manda a Canva.

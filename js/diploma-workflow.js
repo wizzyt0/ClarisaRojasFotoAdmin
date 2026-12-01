@@ -81,6 +81,11 @@ export function initDiplomaWorkflow({ canGenerate }) {
   const groupField = get("rosterGroupField"), group = get("rosterGroup"), teacherStatus = get("rosterTeacherStatus");
   const design = get("rosterDesign"), confirm = get("rosterConfirmed"), status = get("rosterCanvaStatus");
   const schoolLevel = get("rosterSchoolLevel");
+  const params = new URLSearchParams(window.location.search);
+  const linkedLevel = params.get("level");
+  let linkedDesign = params.get("autofill");
+  if (/^DA[A-Za-z0-9_-]{6,50}$/.test(linkedDesign || "") && ["KINDER", "PRIMARY"].includes(linkedLevel)) schoolLevel.value = linkedLevel;
+  else linkedDesign = null;
   const designUrl = get("rosterDesignUrl");
   const designOptions = get("rosterDesignOptions"), designStatus = get("rosterDesignStatus");
   const visibleCount = get("rosterVisibleCount"), visibleStatus = get("rosterVisibleStatus");
@@ -253,15 +258,25 @@ export function initDiplomaWorkflow({ canGenerate }) {
       for (let page = 0; page < 10; page++) {
         const result = await callCanva("designs", { school_level: loadingLevel, query: designSearch, continuation: designContinuation });
         if (loadingLevel !== schoolLevel.value || designRefreshPending) return;
-        items = result.items || [];
+        items = [...(items || []), ...(result.items || [])];
         designContinuation = result.continuation || "";
-        if (items.length || !designContinuation) break;
+        if (!designContinuation || (linkedDesign ? items.some((item) => item.id === linkedDesign) : items.length)) break;
       }
       renderDesigns(items || [], append);
       connectionStatus.textContent = "Canva está conectado.";
       connect.textContent = "Canva conectado";
       connect.disabled = true;
       toggleDesignGallery(!changeDesign.hidden);
+      if (linkedDesign) {
+        const target = linkedDesign;
+        linkedDesign = null;
+        if (items?.some((item) => item.id === target)) selectDesign(target);
+        else {
+          designOptions.replaceChildren();
+          designStatus.textContent = "La plantilla vinculada ya no está disponible para este nivel. Revisa el vínculo en Trabajos.";
+          moreDesigns.hidden = true;
+        }
+      }
     } catch (error) {
       designStatus.textContent = error.message || "No se pudieron cargar los diseños de Canva.";
       if (error.status === 409) {
@@ -284,6 +299,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
 
   loadDesigns.addEventListener("click", () => loadCanvaDesigns());
   schoolLevel.addEventListener("change", () => {
+    linkedDesign = null;
     design.value = "";
     designUrl.value = "";
     confirm.checked = false;

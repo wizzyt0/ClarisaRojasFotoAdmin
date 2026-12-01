@@ -12,6 +12,7 @@ const fixtures = (christmas) => {
   return {jobs:[{id:'job',title:'PEMEX - Graduacion',client_id:'client',job_type:'SCHOOL_GRADUATION',event_type:christmas?'CHRISTMAS':'GRADUATION',price:4000,status:'EDITING',approval_token:'example',clients:{name:'PEMEX',phone:'6671234567',school_profiles:[{school_level:'PRIMARY',school_name:'PEMEX'}]}}],school_groups:groups,
     packages:variants.map(([id,package_tier,photo_presentation])=>({id,package_tier,photo_presentation,name:'Paquete escolar',price:200,school_level:'PRIMARY',is_active:true,package_type:christmas?'SCHOOL_CHRISTMAS':'SCHOOL_GRADUATION'})),
     package_images:variants.map(([package_id])=>({package_id})),
+    diploma_templates:[{id:'catalog',r2_key:'samples/diploma.jpg',canva_url:'https://www.canva.com/design/DASampleOnly/edit',name:'Muestra para la maestra',is_active:true}],
     print_items:christmas?[]:groups.flatMap(g=>['PHOTO_PACKAGE','DIPLOMA','FOLDER_OPTION','GROUP_PHOTO','STUDENT_GALLERY'].map((type,i)=>({id:g.id+i,group_id:g.id,job_id:'job',item_type:type,title:type,status:type==='DIPLOMA'?'CHANGES_REQUESTED':type==='FOLDER_OPTION'?'APPROVED_FOR_PRINT':'PENDING',client_notes:type==='DIPLOMA'?'Corregir apellido de directora':null,selected_file_id:i<3?'catalog':null,selected_package_id:i===0?'pkg':null,approval_token:'token-'+g.id+i}))),
     galleries:[{id:'gal',job_id:'job',group_id:'b',title:'Galeria B',is_active:true,gallery_type:'STUDENT_GALLERY',google_photos_url:'https://photos.app.goo.gl/example'}],
     deposits:[{id:'dep',job_id:'job',group_id:'a',amount:500,deposit_date:'2026-09-14'}],
@@ -34,7 +35,7 @@ const server=createServer(async(req,res)=>{try { const file=path.join(root,new U
    await page.route('**/diploma-canva.php',r=>{
     const {action,school_level}=r.request().postDataJSON();
     if(action==='designs') assert.equal(school_level,'PRIMARY');
-    return r.fulfill({json:action==='status'?{connected:true}:{items:[{id:'DAFicticio',title:'Autofill prueba',thumbnail_url:'https://document-export.canva.com/test.png'}]}});
+    return r.fulfill({json:action==='status'?{connected:true}:action==='prepare'?{ready:true}:{items:[{id:'DAFicticio',title:'Autofill prueba',thumbnail_url:'https://document-export.canva.com/test.png'}]}});
    });
    await page.route('https://document-export.canva.com/test.png',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'}));
    const r2=await readFile(path.join(root,'js/r2-files.js'),'utf8');
@@ -56,6 +57,12 @@ const server=createServer(async(req,res)=>{try { const file=path.join(root,new U
     const piece=page.locator('[data-disclosure="piece-a1"]');
     await piece.locator('summary').first().click();
     await piece.locator('[data-admin-template-select] img').click();
+    await piece.getByRole('button',{name:'Vincular a Autofill',exact:true}).click();
+    const generate=piece.getByRole('link',{name:'Generar con la plantilla vinculada'});
+    assert.equal(await generate.getAttribute('href'),'diplomas.html?autofill=DAFicticio&level=PRIMARY');
+    assert.equal(await page.evaluate(()=>window.__db.print_items.find(x=>x.id==='a1').selected_file_id),'catalog');
+    assert.equal(await page.evaluate(()=>window.__db.diploma_templates.find(x=>x.id==='catalog').canva_url),'https://www.canva.com/design/DASampleOnly/edit');
+    assert.equal(await page.evaluate(()=>window.__writes.some(x=>x.table==='print_items')),false);
     await piece.locator('[data-admin-save-catalog]').click();
     await page.waitForFunction(()=>document.querySelector('[data-disclosure="piece-a1"] .badge')?.textContent==='Catálogo seleccionado',null,{timeout:8000});
     assert.equal(await piece.locator('[data-admin-template-select]').getAttribute('aria-pressed'),'true');

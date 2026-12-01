@@ -12,7 +12,7 @@ const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
 document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage || !isFolders);
 document.querySelector("#newDiplomaBtn").hidden = !canManage || !isFolders;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-canva-gallery");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-autofill-link");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 

@@ -34,6 +34,7 @@ let assignments = [];
 let editors = [];
 let diplomaCanvaLinks = new Map();
 let selectedCanvaReferences = new Map();
+let diplomaAutofillLinks = new Map();
 let diplomaCanvaLoadFailed = false;
 let diplomaAutofillStatus = "";
 let diplomaCanvaConnected = false;
@@ -68,11 +69,12 @@ async function callDiplomaCanva(action, data = {}) {
     signal: AbortSignal.timeout(25000)
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.message || "No se pudo consultar Canva.");
+  if (!response.ok) throw Object.assign(new Error(result.message || "No se pudo consultar Canva."), { status: response.status });
   return result;
 }
 
 const canvaReferencePrefix = "canva-reference:";
+const autofillLinkKey = (id) => `canva-reference:catalog:${id}`;
 const lockedCatalogStatuses = ["APPROVED_FOR_PRINT", "PRINTING", "PRINTED", "DELIVERED"];
 const canvaEditorUrl = (id) => `https://www.canva.com/design/${id}/edit`;
 
@@ -90,9 +92,8 @@ function canvaPreview(template) {
   return url ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "Miniatura no disponible";
 }
 
-async function saveCanvaReference(template, schoolLevel) {
+async function saveCanvaReference(template, schoolLevel, key = `${canvaReferencePrefix}${schoolLevel}:${template.id}`) {
   // Keep the existing UUID-based selection contract without publishing a file or a public catalog option.
-  const key = `${canvaReferencePrefix}${schoolLevel}:${template.id}`;
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
   digest[6] = (digest[6] & 15) | 128;
   digest[8] = (digest[8] & 63) | 128;
@@ -134,6 +135,7 @@ async function validatedDiplomaTemplates(schoolLevel) {
     if (!designs.size) diplomaAutofillStatus = `No hay plantillas Autofill aprobadas para ${schoolLevel === "KINDER" ? "Preescolar / Kinder" : "Primaria"}.`;
     return [...designs.values()];
   } catch (error) {
+    if (error.status === 409) diplomaCanvaConnected = false;
     diplomaAutofillStatus = error.message || "No se pudieron validar las plantillas Autofill.";
     return [];
   }
@@ -232,6 +234,7 @@ async function loadJob() {
   if (canManageAssignments) {
     diplomaCanvaLinks = new Map();
     selectedCanvaReferences = new Map();
+    diplomaAutofillLinks = new Map();
     diplomaCanvaLoadFailed = false;
     const diplomaIds = [...new Set(printItems
       .filter((item) => item.item_type === "DIPLOMA" && item.selected_file_id)
@@ -263,7 +266,15 @@ async function loadJob() {
         console.warn("No se pudieron cargar los links de Canva de los diplomas.", error);
       })
       : Promise.resolve();
-    await Promise.all([assignmentRequest, diplomaRequest]);
+    const linksRequest = diplomaIds.length
+      ? supabase.from("diploma_templates").select("r2_key, canva_url, name").in("r2_key", diplomaIds.map(autofillLinkKey)).then(({ data, error }) => {
+        if (error) throw error;
+        diplomaAutofillLinks = new Map((data || []).map((row) => [row.r2_key, row]));
+      }).catch((error) => {
+        diplomaCanvaLoadFailed = true;
+        console.warn("No se pudieron cargar los vínculos Autofill.", error);
+      }) : Promise.resolve();
+    await Promise.all([assignmentRequest, diplomaRequest, linksRequest]);
   }
   render();
   if (!isReadOnlyAssistant) {
@@ -470,15 +481,25 @@ function renderAdminCatalogPicker(item) {
   const isDiploma = item.item_type === "DIPLOMA";
   const templates = isDiploma ? diplomaTemplates : folderTemplates;
   const kind = isDiploma ? "diploma" : "folder";
+  const canLink = isDiploma && item.selected_file_id && diplomaCanvaLinks.has(item.selected_file_id) && !selectedCanvaReferences.has(item.selected_file_id) && !diplomaCanvaLoadFailed;
+  const linked = canLink ? diplomaAutofillLinks.get(autofillLinkKey(item.selected_file_id)) : null;
   const currentId = isDiploma
-    ? templates.find((template) => canvaEditorUrl(template.id) === diplomaCanvaLinks.get(item.selected_file_id))?.id || ""
+    ? templates.find((template) => canvaEditorUrl(template.id) === (linked?.canva_url || diplomaCanvaLinks.get(item.selected_file_id)))?.id || ""
     : item.selected_file_id || "";
   const canvaControls = isDiploma && !diplomaCanvaConnected ? `<div class="actions"><button class="btn" type="button" data-connect-diploma-canva>Conectar Canva</button>${diplomaCanvaAuthUrl ? `<a class="btn" data-authorize-diploma-canva href="${escapeHtml(diplomaCanvaAuthUrl)}" target="_blank" rel="noopener noreferrer">Autorizar en Canva</a>` : ""}</div>` : "";
   const emptyMessage = isDiploma
     ? diplomaAutofillStatus || "No hay plantillas Autofill aprobadas para este nivel."
     : "No hay diseños activos para el nivel escolar de este trabajo.";
   const options = templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" ${isDiploma ? "" : `data-admin-template-thumb="folder_templates:${template.id}"`} role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">${isDiploma ? canvaPreview(template) : "Cargando miniatura"}</span><strong>${escapeHtml(template.name)}</strong></button>`).join("");
-  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}">${canvaControls}<div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${options}</div>${templates.length ? "" : `<p class="muted admin-catalog-empty" role="status">${escapeHtml(emptyMessage)}</p>`}<div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.some((template) => template.id === currentId) ? "" : "disabled"}>Guardar elección</button></div></div>`;
+  const linkedDesign = linked && templates.find((template) => canvaEditorUrl(template.id) === linked.canva_url);
+  const level = job.clients.school_profiles?.[0]?.school_level;
+  const generationUrl = linkedDesign ? `diplomas.html?${new URLSearchParams({ autofill: linkedDesign.id, level })}` : "";
+  const linkStatus = !diplomaCanvaConnected ? "Conecta Canva para verificar la plantilla Autofill."
+    : linked ? (linkedDesign ? `Autofill vinculado: ${linked.name}` : "La plantilla vinculada ya no está disponible para este nivel.")
+      : "Sin plantilla Autofill vinculada. Si no ves el diseño equivalente, créalo en Canva con los cuatro campos de Autofill.";
+  const linkControls = canLink ? `<p class="muted" role="status">${escapeHtml(linkStatus)}</p>${generationUrl ? `<a class="btn" href="${escapeHtml(generationUrl)}">Generar con la plantilla vinculada</a>` : ""}` : "";
+  const disabled = currentId ? "" : "disabled";
+  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">${canLink ? "Plantilla Autofill para el diseño elegido" : `Elegir diseño de ${isDiploma ? "diploma" : "carpeta"}`}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}">${canvaControls}${linkControls}<div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${options}</div>${templates.length ? "" : `<p class="muted admin-catalog-empty" role="status">${escapeHtml(emptyMessage)}</p>`}<div class="actions">${canLink ? `<button class="btn btn-primary" type="button" data-link-autofill="${item.id}" ${disabled}>${linked ? "Actualizar vínculo Autofill" : "Vincular a Autofill"}</button>` : ""}<button class="btn ${canLink ? "btn-secondary" : "btn-primary"}" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${disabled}>${canLink ? "Cambiar elección del grupo" : "Guardar elección"}</button></div></div>`;
 }
 
 function renderAssignmentSummary(item) {
@@ -1256,11 +1277,31 @@ document.addEventListener("click", async (event) => {
       const picker = document.querySelector(`[data-admin-catalog-choice="${itemId}"]`);
       picker.value = templateOption.dataset.templateId;
       document.querySelector(`[data-admin-save-catalog="${itemId}"]`).disabled = false;
+      const linkButton = document.querySelector(`[data-link-autofill="${itemId}"]`);
+      if (linkButton) linkButton.disabled = false;
       document.querySelectorAll(`[data-admin-template-select="${itemId}"]`).forEach((option) => {
         const selected = option.dataset.templateId === picker.value;
         option.classList.toggle("is-selected", selected);
         option.setAttribute("aria-pressed", String(selected));
       });
+    }
+    const linkButton = event.target.closest("[data-link-autofill]");
+    if (linkButton) {
+      const item = printItems.find((entry) => entry.id === linkButton.dataset.linkAutofill);
+      const picker = item && document.querySelector(`[data-admin-catalog-choice="${item.id}"]`);
+      const template = diplomaTemplates.find((entry) => entry.id === picker?.value);
+      if (!canManageAssignments || !item || item.item_type !== "DIPLOMA" || item.approved_at || lockedCatalogStatuses.includes(item.status) || !template || !diplomaCanvaLinks.has(item.selected_file_id) || selectedCanvaReferences.has(item.selected_file_id) || diplomaCanvaLoadFailed) return;
+      const level = job.clients.school_profiles?.[0]?.school_level;
+      linkButton.disabled = true;
+      try {
+        await callDiplomaCanva("prepare", { design: template.id, school_level: level });
+        await saveCanvaReference(template, level, autofillLinkKey(item.selected_file_id));
+        showToast("Plantilla vinculada. La elección de la maestra no cambió.", "success");
+        await loadJob();
+      } finally {
+        linkButton.disabled = false;
+      }
+      return;
     }
     if (event.target.dataset.adminSaveCatalog) {
       const item = printItems.find((entry) => entry.id === event.target.dataset.adminSaveCatalog);
