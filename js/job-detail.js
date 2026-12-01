@@ -6,7 +6,7 @@ import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./ca
 import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js";
 import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js";
 import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261119-assistant-role";
-import { R2_FILE_TYPES, R2_LINK_TYPES, createR2File, createR2ShareLink, deleteR2File, downloadAdminFile, getAdminFileUrl, getR2FilesByJob, getR2ShareLinksByJob, revokeR2ShareLink, uploadR2File } from "./r2-files.js?v=20261119-assistant-role";
+import { R2_FILE_TYPES, R2_LINK_TYPES, createR2File, createR2ShareLink, deleteR2File, downloadAdminFile, getAdminFileUrl, getAuthorizedR2ObjectUrl, getR2FilesByJob, getR2ShareLinksByJob, revokeR2ShareLink, uploadR2File } from "./r2-files.js?v=20261119-assistant-role";
 import { createSchoolGroup, deleteSchoolGroup, getSchoolGroupsByJob, updateSchoolGroup } from "./school-groups.js";
 import { buildWhatsAppUrl, generateAndLogWhatsAppMessage } from "./whatsapp.js";
 import { calculateTotals, copyToClipboard, escapeHtml, formToObject, generateToken, getTokenExpirationDate, getQueryParam, openInNewTab, showToast, today } from "./utils.js";
@@ -382,7 +382,8 @@ function renderAdminCatalogPicker(item) {
   const templates = isDiploma ? diplomaTemplates : folderTemplates;
   const kind = isDiploma ? "diploma" : "folder";
   const currentId = item.selected_file_id || "";
-  return `<div class="admin-catalog-picker"><label for="adminCatalog-${item.id}">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</label><div class="actions"><select class="select" id="adminCatalog-${item.id}" data-admin-catalog-choice="${item.id}"><option value="">Seleccione un diseño</option>${templates.map((template) => `<option value="${template.id}" ${template.id === currentId ? "selected" : ""}>${escapeHtml(template.name)}</option>`).join("")}</select><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
+  const table = isDiploma ? "diploma_templates" : "folder_templates";
+  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}"><div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" data-admin-template-thumb="${table}:${template.id}" role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">Cargando miniatura</span><strong>${escapeHtml(template.name)}</strong></button>`).join("")}</div><div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
 }
 
 function renderAssignmentSummary(item) {
@@ -600,6 +601,21 @@ async function hydrateCatalogThumbs() {
       thumb.innerHTML = `<img src="${escapeHtml(url)}" alt="">`;
     } catch {
       thumb.textContent = "IMG";
+    }
+  }));
+  const templateThumbs = Array.from(document.querySelectorAll("[data-admin-template-thumb]"));
+  await Promise.all(templateThumbs.map(async (thumb) => {
+    const [table, fileId] = thumb.dataset.adminTemplateThumb.split(":");
+    try {
+      const url = await getAuthorizedR2ObjectUrl(`/admin/catalog-thumbnail/${table}/${encodeURIComponent(fileId)}`);
+      const image = new Image();
+      image.alt = "";
+      image.src = url;
+      await image.decode();
+      thumb.replaceChildren(image);
+    } catch {
+      thumb.textContent = "Miniatura no disponible";
+      thumb.dataset.failed = "";
     }
   }));
 }
@@ -1104,6 +1120,16 @@ document.addEventListener("click", async (event) => {
     if (event.target.dataset.sendSchoolDesignCatalog) await sendPrintItemWhatsapp(event.target.dataset.sendSchoolDesignCatalog);
     if (event.target.dataset.sendPrintItem) await sendPrintItemWhatsapp(event.target.dataset.sendPrintItem);
     if (event.target.dataset.authorizeStandardFolder) await authorizeStandardFolder(event.target.dataset.authorizeStandardFolder);
+    if (event.target.dataset.adminTemplateSelect) {
+      const itemId = event.target.dataset.adminTemplateSelect;
+      const picker = document.querySelector(`[data-admin-catalog-choice="${itemId}"]`);
+      picker.value = event.target.dataset.templateId;
+      document.querySelectorAll(`[data-admin-template-select="${itemId}"]`).forEach((option) => {
+        const selected = option.dataset.templateId === picker.value;
+        option.classList.toggle("is-selected", selected);
+        option.setAttribute("aria-pressed", String(selected));
+      });
+    }
     if (event.target.dataset.adminSaveCatalog) {
       const item = printItems.find((entry) => entry.id === event.target.dataset.adminSaveCatalog);
       const picker = item && document.querySelector(`[data-admin-catalog-choice="${item.id}"]`);
