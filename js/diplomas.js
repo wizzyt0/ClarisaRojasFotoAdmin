@@ -12,7 +12,7 @@ const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
 document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
 document.querySelector("#newDiplomaBtn").hidden = !canManage;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-longest-names");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-autofill-primary");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 

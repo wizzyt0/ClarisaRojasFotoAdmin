@@ -57,6 +57,30 @@ resultado y corrige el campo si hace falta. Los signos de puntuación se conserv
    principio. Genera dos diplomas ficticios, comprueba los cuatro campos y que las
    copias queden en **Diplomas generados**. Descarga el PDF y verifica sus dos páginas.
 
+## Plantilla principal y nuevas plantillas
+
+La plantilla principal de Autofill es el diseño original `DAHYZTYuFwU`. La entrada
+`DAHca4YEXMQ` en **Plantillas de diplomas** solo acredita que está aprobada: el
+selector la resuelve al original y no genera desde esa copia. La plantilla principal
+se muestra primero y marcada como **Plantilla principal · Autofill**. No hace falta
+crear otra copia para generar lotes.
+
+Para agregar otro diseño de Autofill:
+
+1. En Canva, prepara el diseño con cuatro campos de texto cuyos nombres sean
+   exactamente `Alumno`, `Escuela`, `Director` y `Maestro`.
+2. Colócalo en la carpeta de Canva **Plantillas de diplomas**.
+3. En Diplomas, pulsa **Buscar diseños**. El nuevo diseño aparecerá en la cuadrícula;
+   antes de generar, Clarisa valida que Canva exponga los cuatro campos.
+4. Si también quieres que aparezca en el catálogo visual de Clarisa para los grupos,
+   usa **Subir diseño** para agregar su miniatura y guarda el mismo enlace de Canva.
+   Esa carga agrega la ficha/preview al catálogo web; por sí sola no crea el diseño
+   de Canva ni lo agrega a Autofill.
+
+Los diseños adicionales siguen disponibles como opciones; la marca de principal
+solo identifica y prioriza el original acordado. El PDF del padrón se sigue leyendo
+localmente y nunca se manda a Canva.
+
 Solo el rol propietario puede enviar. El asistente puede revisar localmente sin
 enviar. Los valores enviados a Canva son los cuatro campos por fila, además del
 identificador de plantilla que Autofill necesita. El secreto y el token quedan

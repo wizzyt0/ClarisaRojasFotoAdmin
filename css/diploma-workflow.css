@@ -23,6 +23,7 @@
 .roster-design-thumb-status { padding: 8px; font-size: .9rem; text-align: center; }
 .roster-design-error { color: #9d2019; }
 .roster-design-name { overflow-wrap: anywhere; font-weight: 600; }
+.roster-design-primary { justify-self: start; padding: 3px 7px; border-radius: 4px; background: #e7f3ed; color: #17613b; font-size: 11px; font-weight: 700; }
 .roster-direct-design { margin-top: 12px; }
 .roster-direct-design summary { cursor: pointer; }
 .roster-direct-design label { display: grid; gap: 6px; max-width: 560px; margin-top: 10px; }

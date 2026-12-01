@@ -126,7 +126,7 @@ export function initDiplomaWorkflow({ canGenerate }) {
   function renderDesigns(items, append = false) {
     if (!append) designOptions.replaceChildren();
     const existing = new Set([...designOptions.querySelectorAll("[data-design-id]")].map((card) => card.dataset.designId));
-    for (const item of items) {
+    for (const item of [...items].sort((a, b) => Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)))) {
       const id = canvaDesignId(`https://www.canva.com/design/${item.id}/edit`);
       if (!id || existing.has(id)) continue;
       const card = document.createElement("button");
@@ -165,7 +165,14 @@ export function initDiplomaWorkflow({ canGenerate }) {
       const name = document.createElement("span");
       name.className = "roster-design-name";
       name.textContent = item.title || "Diseño sin título";
-      card.append(preview, name);
+      if (item.is_primary) {
+        const badge = document.createElement("span");
+        badge.className = "roster-design-primary";
+        badge.textContent = "Plantilla principal · Autofill";
+        card.append(preview, badge, name);
+      } else {
+        card.append(preview, name);
+      }
       card.addEventListener("click", () => selectDesign(id));
       designOptions.append(card);
       existing.add(id);

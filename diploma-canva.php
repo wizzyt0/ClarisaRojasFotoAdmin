@@ -3,7 +3,8 @@ declare(strict_types=1);
 const DIPLOMA_FIELDS = ['Alumno', 'Escuela', 'Director', 'Maestro'];
 const TEMPLATE_FOLDER = 'FAHca73-THY';
 const OUTPUT_FOLDER = 'FAHca8P1vpQ';
-// Keep the folder entry as approval, but use the original shared design for Autofill.
+const PRIMARY_TEMPLATE = 'DAHYZTYuFwU';
+// The approved-folder copy remains as the approval marker; generation uses the original Autofill design.
 const TEMPLATE_SOURCES = ['DAHca4YEXMQ' => 'DAHYZTYuFwU'];
 
 header('Cache-Control: no-store');
@@ -205,8 +206,11 @@ if ($action === 'designs') {
         if (!is_string($id) || !preg_match('/^DA[A-Za-z0-9_-]{6,50}$/D', $id) || !is_string($title)) continue;
         if (trim($query) !== '' && preg_match('/' . preg_quote(trim($query), '/') . '/iu', $title) !== 1) continue;
         if (!is_string($thumbnail) || !preg_match('~^https://[a-z0-9.-]+\.canva\.com/[^\s]+$~iD', $thumbnail)) $thumbnail = '';
-        $items[$id] = ['id' => $id, 'title' => $title, 'thumbnail_url' => $thumbnail];
+        $items[$id] = ['id' => $id, 'title' => $title, 'thumbnail_url' => $thumbnail,
+            'is_primary' => $id === PRIMARY_TEMPLATE];
     }
+    uasort($items, static fn(array $left, array $right): int =>
+        ($right['is_primary'] <=> $left['is_primary']) ?: strcasecmp($left['title'], $right['title']));
     $next = $response['continuation'] ?? null;
     reply(200, ['items' => array_values($items), 'continuation' => is_string($next) ? $next : null]);
 }
