@@ -1,8 +1,8 @@
 import { isOwner, requireAuth } from "./auth.js?v=20261119-assistant-role";
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { GALLERY_TYPES, JOB_STATUSES, SCHOOL_EVENT_PACKAGE_TYPES, getGalleryTypeLabel, getJobStatusLabel, getJobTypeLabel } from "./constants.js";
-import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js";
+import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js?v=20261130-or-filter-fix";
 import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js";
 import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js";
 import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261119-assistant-role";
@@ -435,8 +435,13 @@ function renderAdminCatalogPicker(item) {
   const kind = isDiploma ? "diploma" : "folder";
   const currentId = item.selected_file_id || "";
   const table = isDiploma ? "diploma_templates" : "folder_templates";
+  const schoolLevel = job.clients.school_profiles?.[0]?.school_level;
+  const schoolLevelName = schoolLevel === "KINDER" ? "Preescolar / Kinder" : schoolLevel === "PRIMARY" ? "Primaria" : "un nivel compatible";
   const canvaControls = isDiploma ? `<div class="actions"><button class="btn" type="button" data-connect-diploma-canva ${diplomaCanvaConnected ? "hidden" : ""}>${diplomaCanvaAuthUrl ? "Reconectar Canva" : "Conectar Canva"}</button><a class="btn" data-authorize-diploma-canva href="${escapeHtml(diplomaCanvaAuthUrl)}" target="_blank" rel="noopener noreferrer" ${diplomaCanvaAuthUrl ? "" : "hidden"}>Autorizar en Canva</a><span class="muted" role="status">${escapeHtml(diplomaCanvaConnected ? "Canva conectado; mostrando solo plantillas Autofill aprobadas." : diplomaAutofillStatus)}</span></div>` : "";
-  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}">${canvaControls}<div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" data-admin-template-thumb="${table}:${template.id}" role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">Cargando miniatura</span><strong>${escapeHtml(template.name)}</strong></button>`).join("")}</div><div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div>${templates.length || isDiploma ? "" : `<p class="muted">No hay diseños activos para el nivel escolar de este trabajo.</p>`}</div>`;
+  const emptyMessage = isDiploma
+    ? diplomaAutofillStatus || `No hay plantillas Autofill aprobadas registradas para ${schoolLevelName}. En Diplomas, agrega cada plantilla con su nivel escolar y enlace de Canva.`
+    : "No hay diseños activos para el nivel escolar de este trabajo.";
+  return `<div class="admin-catalog-picker"><span class="admin-catalog-label">Elegir ${isDiploma ? "diseño de diploma" : "diseño de carpeta"}</span><input type="hidden" value="${currentId}" data-admin-catalog-choice="${item.id}">${canvaControls}<div class="admin-template-grid" role="group" aria-label="Diseños disponibles">${templates.map((template) => `<button class="admin-template-option ${template.id === currentId ? "is-selected" : ""}" type="button" data-admin-template-select="${item.id}" data-template-id="${template.id}" aria-pressed="${template.id === currentId}"><span class="admin-template-thumb" data-admin-template-thumb="${table}:${template.id}" role="img" aria-label="Miniatura de ${escapeHtml(template.name)}">Cargando miniatura</span><strong>${escapeHtml(template.name)}</strong></button>`).join("")}</div>${templates.length ? "" : `<p class="muted admin-catalog-empty" role="status">${escapeHtml(emptyMessage)}</p>`}<div class="actions"><button class="btn btn-primary" type="button" data-admin-save-catalog="${item.id}" data-catalog-kind="${kind}" ${templates.length ? "" : "disabled"}>Guardar elección</button></div></div>`;
 }
 
 function renderAssignmentSummary(item) {

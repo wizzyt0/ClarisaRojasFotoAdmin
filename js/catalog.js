@@ -1,4 +1,4 @@
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { getAuthorizedR2ObjectUrl } from "./r2-files.js";
 

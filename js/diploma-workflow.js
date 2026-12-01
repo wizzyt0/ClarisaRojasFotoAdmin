@@ -1,4 +1,4 @@
-import { supabase } from "./supabase.js";
+import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { mergeDiplomaPdfs, readDiplomaRoster } from "./diploma-pdf.js?v=20261130-print-batch";
 import { diplomaName } from "./diploma-roster.js?v=20261201-school-level-flow";
 
