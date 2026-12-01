@@ -6,6 +6,7 @@ deployment:
     - /bin/cp diploma-canva.php "$HOME/public_html/"
     - /bin/cp css/diploma-workflow.css "$HOME/public_html/css/"
     - /bin/cp js/diplomas.js js/diploma-workflow.js js/diploma-roster.js js/diploma-pdf.js "$HOME/public_html/js/"
+    - /bin/cp js/supabase.js js/catalog.js "$HOME/public_html/js/"
     - /bin/cp js/vendor/pdfjs/LICENSE js/vendor/pdfjs/pdf.min.mjs js/vendor/pdfjs/pdf.worker.min.mjs "$HOME/public_html/js/vendor/pdfjs/"
     - /bin/cp diplomas.html "$HOME/public_html/"
     - /bin/cp folders.html "$HOME/public_html/"

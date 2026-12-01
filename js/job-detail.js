@@ -2,7 +2,7 @@ import { isOwner, requireAuth } from "./auth.js?v=20261130-or-filter-fix";
 import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
 import { APP_CONFIG } from "./config.js";
 import { GALLERY_TYPES, JOB_STATUSES, SCHOOL_EVENT_PACKAGE_TYPES, getGalleryTypeLabel, getJobStatusLabel, getJobTypeLabel } from "./constants.js";
-import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js?v=20261130-or-filter-fix";
+import { getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates } from "./catalog.js?v=20261201-catalog-filter";
 import { createDeposit, deleteDeposit, getDepositsByJob } from "./deposits.js?v=20261130-or-filter-fix";
 import { createGallery, deactivateGallery, getGalleriesByJob } from "./galleries.js?v=20261130-or-filter-fix";
 import { ensureDefaultPrintItems, getPrintItemsByJob, getPrintItemStatusLabel, getPrintItemTypeLabel, updatePrintItem } from "./print-items.js?v=20261130-or-filter-fix";

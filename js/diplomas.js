@@ -1,6 +1,6 @@
 import { requireAuth } from "./auth.js?v=20261130-or-filter-fix";
 import { supabase } from "./supabase.js?v=20261130-or-filter-fix";
-import { deleteDiplomaTemplate, getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates, updateDiplomaTemplate, uploadDiplomaTemplate, uploadFolderTemplate } from "./catalog.js?v=20261130-or-filter-fix";
+import { deleteDiplomaTemplate, getCatalogFileUrl, getDiplomaTemplates, getFolderTemplates, updateDiplomaTemplate, uploadDiplomaTemplate, uploadFolderTemplate } from "./catalog.js?v=20261201-catalog-filter";
 import { getAuthorizedR2ObjectUrl } from "./r2-files.js?v=20261130-or-filter-fix";
 import { bindFileDropzone, escapeHtml, showToast } from "./utils.js";
 import { formatDateTime } from "./formatters.js";
@@ -12,7 +12,7 @@ const catalogTable = isFolders ? "folder_templates" : "diploma_templates";
 document.querySelector("#newDiplomaBtn").classList.toggle("hidden", !canManage);
 document.querySelector("#newDiplomaBtn").hidden = !canManage;
 if (currentUser && !isFolders) {
-  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261130-or-filter-fix");
+  const { initDiplomaWorkflow } = await import("./diploma-workflow.js?v=20261201-catalog-filter");
   initDiplomaWorkflow({ canGenerate: canManage });
 }
 

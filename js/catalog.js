@@ -19,11 +19,12 @@ export async function getPackageImages(packageId = null) {
 
 export async function getDiplomaTemplates(schoolLevel = null) {
   let query = supabase.from("diploma_templates").select("*").order("created_at", { ascending: false });
-  if (schoolLevel === "KINDER") query = query.or("school_level.eq.KINDER,school_level.is.null");
-  else if (schoolLevel) query = query.eq("school_level", schoolLevel);
+  if (schoolLevel && schoolLevel !== "KINDER") query = query.eq("school_level", schoolLevel);
   const { data, error } = await query;
   if (error) throw error;
-  return data || [];
+  return schoolLevel === "KINDER"
+    ? (data || []).filter((row) => row.school_level === "KINDER" || row.school_level == null)
+    : data || [];
 }
 
 export async function getFolderTemplates(schoolLevel = null) {
