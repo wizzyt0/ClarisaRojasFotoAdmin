@@ -8,3 +8,5 @@ deployment:
     - /bin/cp js/vendor/pdfjs/LICENSE js/vendor/pdfjs/pdf.min.mjs js/vendor/pdfjs/pdf.worker.min.mjs "$HOME/public_html/js/vendor/pdfjs/"
     - /bin/cp diplomas.html "$HOME/public_html/"
     - /bin/cp folders.html "$HOME/public_html/"
+    - /bin/cp clients.html dashboard.html follow-ups.html job-detail.html jobs.html packages.html print-approvals.html purchasing.html approval.html "$HOME/public_html/"
+    - /bin/cp js/approval.js js/clients.js js/follow-ups.js js/job-detail.js js/whatsapp.js "$HOME/public_html/js/"
