@@ -169,6 +169,12 @@ if (!preg_match('~^https://[a-z0-9.-]+$~D', $config['origin']) ||
     reply(503, ['message' => 'Revisa las direcciones configuradas para Canva.']);
 }
 
+// The separate cPanel document root keeps the legacy Canva callback intact.
+if (basename(__DIR__) === 'admin.clarisarojasfoto.com') {
+    $config['origin'] = 'https://admin.clarisarojasfoto.com';
+    $config['redirect_uri'] = $config['origin'] . '/diploma-canva.php';
+}
+
 ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 session_name('__Host-clarisaDiploma');

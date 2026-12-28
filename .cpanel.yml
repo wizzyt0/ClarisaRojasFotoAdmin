@@ -12,3 +12,4 @@ deployment:
     - /bin/cp folders.html "$HOME/public_html/"
     - /bin/cp clients.html dashboard.html follow-ups.html job-detail.html jobs.html packages.html print-approvals.html purchasing.html approval.html "$HOME/public_html/"
     - /bin/cp js/approval.js js/clients.js js/follow-ups.js js/job-detail.js js/whatsapp.js "$HOME/public_html/js/"
+    - /bin/sh scripts/deploy-admin-cpanel.sh
