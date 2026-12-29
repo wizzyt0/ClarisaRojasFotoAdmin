@@ -277,6 +277,15 @@ async function loadJob() {
     await Promise.all([assignmentRequest, diplomaRequest, linksRequest]);
   }
   render();
+  if (job.job_type === "PHOTO_SESSION" && canManageAssignments) {
+    const galleryOrigin = location.origin === "https://admin.clarisarojasfoto.com"
+      ? "https://clarisa-particulares.mudjkdriver.workers.dev"
+      : APP_CONFIG.privateGalleryEnabled && location.hostname === "127.0.0.1" ? location.origin : null;
+    if (galleryOrigin) {
+      const { mountPrivateGallery } = await import("./private-gallery-tab.js?v=particulares-1");
+      mountPrivateGallery(jobId, async () => (await supabase.auth.getSession()).data?.session?.access_token, galleryOrigin);
+    }
+  }
   if (!isReadOnlyAssistant) {
     mountJobActivity(jobId);
     await loadLogs();

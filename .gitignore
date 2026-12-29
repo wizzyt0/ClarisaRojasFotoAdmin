@@ -1,3 +1,8 @@
 .DS_Store
 node_modules/
 ClarisaRojasFotos/
+/.env
+/.env.*
+!/.env.example
+/private-gallery-demo/.env*
+!/private-gallery-demo/.env.example

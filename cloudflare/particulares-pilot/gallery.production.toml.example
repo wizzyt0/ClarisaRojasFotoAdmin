@@ -1,0 +1,29 @@
+# Fill in resources for Particulares only. Do not reuse the school Worker or bucket.
+name = "clarisa-particulares"
+main = "./gallery-production.mjs"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./gallery-assets-preview"
+binding = "ASSETS"
+run_worker_first = true
+
+[images]
+binding = "IMAGES"
+
+[[hyperdrive]]
+binding = "PARTICULARES_DB"
+id = "REPLACE_WITH_DEDICATED_HYPERDRIVE_ID"
+# Create this Hyperdrive with caching disabled and the dedicated database role.
+
+[[r2_buckets]]
+binding = "GALLERY_FILES"
+bucket_name = "REPLACE_WITH_PRIVATE_PARTICULARES_BUCKET"
+
+[vars]
+MEDIA_PREFIX = "particulares"
+# Add SUPABASE_URL, SUPABASE_PUBLIC_KEY and PANEL_ORIGIN here when approved.
+# Stripe accepts test keys only. Leave payments off for production clients.

@@ -12,6 +12,14 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
+    "@zip.js/zip.js": "2.31.0",
+    "miniflare": "5.20261217.1",
     "playwright-core": "1.55.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.118.0",
+    "esbuild": "0.28.2",
+    "pg": "8.23.1",
+    "sharp": "0.35.6"
   }
 }

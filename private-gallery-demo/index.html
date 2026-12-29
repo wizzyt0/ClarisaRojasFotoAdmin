@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Galer&iacute;as de particulares | Clarisa Rojas</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div><strong>Clarisa Rojas Fotograf&iacute;a</strong><small>Prueba local &middot; datos ficticios</small></div><button id="logout" hidden>Cerrar sesi&oacute;n</button></header>
+  <main>
+    <section id="login" hidden aria-labelledby="login-title">
+      <h1 id="login-title">Galer&iacute;as de particulares</h1>
+      <form id="customer-login" class="credential-form">
+        <label>Usuario <input name="username" required autocomplete="username" maxlength="32"></label>
+        <label>Contrase&ntilde;a <input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+        <button class="primary" type="submit">Entrar a mi galer&iacute;a</button>
+      </form>
+      <div class="actions"><button id="admin-login">Entrar como administradora (demo)</button></div>
+    </section>
+    <section id="password-step" hidden aria-labelledby="password-title">
+      <h1 id="password-title">Crea tu nueva contrase&ntilde;a</h1>
+      <form id="password-form" class="credential-form">
+        <label>Nueva contrase&ntilde;a <input name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="128"></label>
+        <button class="primary" type="submit">Guardar y ver galer&iacute;a</button>
+      </form>
+    </section>
+    <section id="workspace" hidden aria-label="Trabajo"></section>
+    <p id="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
