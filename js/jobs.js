@@ -29,7 +29,7 @@ function renderForm(job = {}) {
     <div class="form-grid">
       <div class="form-group"><label>Cliente</label><select class="select" name="client_id" required><option value="">Seleccione</option>${clients.map((client) => `<option value="${client.id}" data-type="${client.client_type}" ${client.id === job.client_id ? "selected" : ""}>${escapeHtml(client.name)}</option>`).join("")}</select></div>
       <div class="form-group" id="schoolWorkTypeField"><label>Tipo de trabajo</label><select class="select" name="school_work_type">${Object.entries(SCHOOL_EVENT_TYPES).map(([value, label]) => `<option value="${value}" ${value === (job.event_type || "GRADUATION") ? "selected" : ""}>${label}</option>`).join("")}</select></div>
-      <div class="form-group hidden" id="privateWorkTypeField"><label>Tipo de trabajo</label><input class="input" name="private_work_type" value="${escapeHtml(job.job_type === "PHOTO_SESSION" ? job.event_type : "")}" placeholder="Flujo particular pendiente"></div>
+      <div class="form-group hidden" id="privateWorkTypeField"><label>Tipo de trabajo</label><input class="input" name="private_work_type" value="${escapeHtml(job.job_type === "PHOTO_SESSION" ? job.event_type : "")}"></div>
       <div class="form-group"><label>Título</label><input class="input" name="title" required value="${escapeHtml(job.title)}"></div>
       <div class="form-group"><label>Fecha del evento</label><input class="input" type="date" name="event_date" value="${escapeHtml(job.event_date)}"></div>
       <div class="form-group"><label>Fecha de entrega</label><input class="input" type="date" name="delivery_date" value="${escapeHtml(job.delivery_date)}"></div>
@@ -38,12 +38,15 @@ function renderForm(job = {}) {
     <div class="form-group"><label>Notas</label><textarea class="textarea" name="notes">${escapeHtml(job.notes)}</textarea></div>
     <button class="btn btn-primary" type="submit">Guardar trabajo</button>`;
 
+  let suggestedTitle = "";
   const refreshTitle = () => {
-    if (editingJob || form.title.value.trim()) return;
-    const clientName = form.client_id.selectedOptions[0]?.textContent?.trim() || "";
-    const isSchool = form.client_id.selectedOptions[0]?.dataset.type === "SCHOOL_GRADUATION";
+    if (editingJob || (form.title.value.trim() && form.title.value !== suggestedTitle)) return;
+    const client = form.client_id.selectedOptions[0];
+    const clientName = client?.value ? client.textContent.trim() : "";
+    const isSchool = client?.dataset.type === "SCHOOL_GRADUATION";
     const workType = isSchool ? getSchoolEventTypeLabel(form.school_work_type.value) : form.private_work_type.value.trim();
-    if (clientName && workType) form.title.value = `${clientName} - ${workType}`;
+    suggestedTitle = clientName && workType ? `${clientName} - ${workType}` : "";
+    form.title.value = suggestedTitle;
   };
   const toggleWorkFields = () => {
     const isSchool = form.client_id.selectedOptions[0]?.dataset.type === "SCHOOL_GRADUATION";
@@ -54,7 +57,7 @@ function renderForm(job = {}) {
     refreshTitle();
   };
   form.client_id.addEventListener("change", () => {
-    form.title.value = "";
+    if (form.client_id.selectedOptions[0]?.dataset.type === "SCHOOL_GRADUATION") form.title.value = "";
     toggleWorkFields();
   });
   form.school_work_type.addEventListener("change", () => {
@@ -176,10 +179,10 @@ form.addEventListener("submit", async (event) => {
   }
   const isSchool = selectedClient?.client_type === "SCHOOL_GRADUATION";
   if (isSchool && !data.school_work_type) return showToast("Seleccione el tipo de trabajo escolar.", "error");
-  if (!isSchool && !data.private_work_type?.trim()) return showToast("El flujo para particulares queda pendiente; escriba un tipo de trabajo temporal.", "error");
+  if (!isSchool && !data.private_work_type?.trim()) return showToast("Escriba el tipo de trabajo.", "error");
   let galleryUrl = "";
   const hasActiveGallery = (editingJob?.galleries || []).some((gallery) => gallery.is_active && gallery.google_photos_url);
-  if (data.status === "GALLERY_READY" && !hasActiveGallery) {
+  if (isSchool && data.status === "GALLERY_READY" && !hasActiveGallery) {
     galleryUrl = prompt("Pegue el link compartido de Google Photos para enviar al cliente por WhatsApp:");
     if (!galleryUrl) {
       showToast("Debe agregar el link de Google Photos para marcar la galería como lista.", "error");
@@ -194,7 +197,7 @@ form.addEventListener("submit", async (event) => {
     event_date: data.event_date || null,
     delivery_date: data.delivery_date || null,
     status: data.status || "CREATED",
-    event_type: isSchool ? data.school_work_type || null : data.private_work_type || null,
+    event_type: isSchool ? data.school_work_type || null : data.private_work_type.trim(),
     price: Number(editingJob?.price || 0),
     package_quantity: Number(editingJob?.package_quantity || 0),
     notes: data.notes || null

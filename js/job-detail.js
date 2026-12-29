@@ -162,14 +162,6 @@ function defaultR2Expiry(days) {
   return date.toISOString().slice(0, 16);
 }
 
-const DELIVERABLES = [
-  { label: "Galería", galleryTypes: ["GENERAL", "STUDENT_GALLERY"], r2Types: ["TEACHER_PREVIEW"] },
-  { label: "Foto grupal", galleryTypes: ["GROUP_PHOTO"], r2Types: [] },
-  { label: "Carpeta", galleryTypes: ["DOCUMENTATION_FOLDER"], r2Types: [] },
-  { label: "Diploma", galleryTypes: ["DIPLOMA"], r2Types: [] },
-  { label: "Alta calidad", galleryTypes: [], r2Types: ["PRINT_HIGH_RES"] }
-];
-
 function formatFileSize(bytes) {
   const size = Number(bytes || 0);
   if (!size) return "Peso no registrado";
@@ -319,13 +311,13 @@ function render() {
   const totals = calculateTotals(job.price, deposits);
   const school = job.clients.school_profiles?.[0] || {};
   const schoolJob = job.job_type === "SCHOOL_GRADUATION";
+  const privateJob = job.job_type === "PHOTO_SESSION";
   const packageTotal = schoolGroups.length ? schoolGroups.reduce((sum, group) => sum + Number(group.package_quantity || 0), 0) : Number(job.package_quantity || 0);
   document.querySelector("#jobTitle").textContent = job.title;
   document.querySelector("#summaryCard").innerHTML = `
     <div class="page-header"><span class="muted">${escapeHtml(job.clients.name)} · ${formatDate(job.event_date)} · Entrega: ${formatDate(job.delivery_date)}</span><div class="actions">${canManageAssignments ? `<a class="btn" href="purchasing.html?job_id=${encodeURIComponent(jobId)}">Pedidos y gastos</a>` : ""}${isReadOnlyAssistant ? `<span class="badge badge-status">${escapeHtml(getJobStatusLabel(job.status))}</span>` : `<select id="statusSelect" aria-label="Estado del trabajo" class="select">${Object.entries(JOB_STATUSES).map(([value, label]) => `<option value="${value}" ${value === job.status ? "selected" : ""}>${label}</option>`).join("")}</select><button id="saveStatusBtn" class="btn">Cambiar estado</button>`}</div></div>
     <div class="work-finance"><div><span>Paquetes${schoolJob ? ` · ${schoolGroups.length} grupos` : ""}</span><strong>${packageTotal}</strong></div><div><span>Total · MXN</span><strong>${formatMoney(job.price)}</strong></div><div><span>Abonado</span><strong>${formatMoney(totals.totalDeposited)}</strong></div><div><span>Pendiente</span><strong>${formatMoney(totals.remainingBalance)}</strong></div></div>
-    ${job.notes ? `<p class="work-notes">${escapeHtml(job.notes)}</p>` : ""}
-    ${schoolJob ? "" : renderDeliverablesSummary()}`;
+    ${job.notes ? `<p class="work-notes">${escapeHtml(job.notes)}</p>` : ""}`;
   document.querySelector("#schoolDetails").classList.toggle("hidden", !schoolJob);
   document.querySelector("#schoolCard").innerHTML = schoolJob ? `<div class="grid">
     <p><strong>Escuela:</strong><br>${escapeHtml(school.school_name || job.clients.name)}</p>
@@ -339,9 +331,14 @@ function render() {
   renderDeposits();
   renderApproval();
   renderPhones();
-  document.querySelector("#r2Dropzone")?.closest(".card")?.classList.toggle("hidden", isChristmasJob());
-  document.querySelector("#whatsappMessage")?.closest(".card")?.classList.toggle("hidden", isChristmasJob());
-  document.querySelector("#approvalCard")?.classList.toggle("hidden", isChristmasJob());
+  document.querySelector("#galleriesList")?.closest(".card")?.classList.toggle("hidden", privateJob);
+  document.querySelector("#r2Dropzone")?.closest(".card")?.classList.toggle("hidden", privateJob || isChristmasJob());
+  document.querySelector("#whatsappMessage")?.closest(".card")?.classList.toggle("hidden", privateJob || isChristmasJob());
+  document.querySelector("#approvalCard")?.classList.toggle("hidden", privateJob || isChristmasJob());
+  document.querySelectorAll("#copyApprovalBtn, #openApprovalBtn, #regenerateTokenBtn, #revokeTokenBtn").forEach((button) => {
+    button.classList.toggle("hidden", privateJob);
+  });
+  if (privateJob) document.querySelector("#generalTools > summary").textContent = "Administrar trabajo";
   if (isReadOnlyAssistant) {
     document.querySelectorAll(".job-workspace button:not([data-preview-r2-file]):not([data-open-catalog-file])").forEach((button) => { button.hidden = true; });
     document.querySelectorAll(".job-workspace input, .job-workspace select, .job-workspace textarea, .job-workspace .dropzone").forEach((control) => { control.hidden = true; });
@@ -354,7 +351,7 @@ function render() {
     if (previous.has(node.dataset.disclosure)) node.open = previous.get(node.dataset.disclosure);
   });
   document.querySelector("#statusSelect")?.addEventListener("change", async (event) => {
-    if (event.target.value !== "GALLERY_READY") return;
+    if (privateJob || event.target.value !== "GALLERY_READY") return;
     try {
       if (!await requestGalleryLinkIfNeeded("GALLERY_READY")) event.target.value = job.status;
     } catch (error) {
@@ -385,36 +382,6 @@ function renderSchoolGroupCard(group, index) {
 function renderGroupGalleries(groupId) {
   const entries = galleries.filter((gallery) => gallery.group_id === groupId);
   return `<div class="actions"><button class="btn" data-group-gallery="${groupId}">Agregar galería de Google Photos</button></div>${entries.map((gallery) => `<div class="workflow-file"><div><strong>${escapeHtml(gallery.title)}</strong><p class="muted">${gallery.is_active ? "Activa" : "Inactiva"} · ${gallery.sent_at ? `Enviada: ${formatDateTime(gallery.sent_at)}` : "Sin enviar"}</p></div><div class="actions"><a class="btn" href="${escapeHtml(gallery.google_photos_url)}" target="_blank" rel="noopener">Abrir galería</a>${gallery.is_active ? `<button class="btn" data-send-gallery-whatsapp="${gallery.id}">WhatsApp</button><button class="btn btn-danger" data-deactivate-gallery="${gallery.id}">Desactivar</button>` : ""}</div></div>`).join("")}`;
-}
-
-function deliverableState(deliverable) {
-  const hasGallery = galleries.some((gallery) => gallery.is_active && deliverable.galleryTypes.includes(gallery.gallery_type));
-  const hasFile = r2Files.some((file) => deliverable.r2Types.includes(file.file_type));
-  if (!hasGallery && !hasFile) return { label: "Pendiente", className: "missing" };
-  if (job.approved_at) return { label: "Aprobado", className: "approved" };
-  return { label: "Esperando aprobación", className: "waiting" };
-}
-
-function renderDeliverablesSummary() {
-  if (isChristmasJob()) {
-    return `<div class="deliverables"><h3>Galerías navideñas por grupo</h3><div class="deliverable-grid">${schoolGroups.map((group) => {
-      const gallery = galleries.find((item) => item.group_id === group.id && item.is_active);
-      return `<div class="deliverable ${gallery ? "waiting" : "missing"}"><strong>${escapeHtml(group.group_name)}</strong><span>${gallery ? "Galería registrada" : "Galería pendiente"}</span></div>`;
-    }).join("") || `<div class="deliverable missing"><strong>Grupos</strong><span>Agregue el primer grupo.</span></div>`}</div></div>`;
-  }
-  if (printItems.length) {
-    const groupsToRender = schoolGroups.length ? schoolGroups : [{ id: null, group_name: "Trabajo", teacher_name: "" }];
-    return `<div class="deliverables"><h3>Piezas de impresión</h3><div class="deliverable-groups">${groupsToRender.map((group) => {
-      const items = printItems
-        .filter((item) => (group.id ? item.group_id === group.id : !item.group_id))
-        .sort((a, b) => printItemStep(a.item_type).number - printItemStep(b.item_type).number);
-      return `<section class="deliverable-group"><div class="deliverable-group-header"><strong>${escapeHtml(group.group_name)}</strong><span>${escapeHtml(group.teacher_name || "Sin maestra")}</span></div><div class="deliverable-grid">${items.map((item) => `<div class="deliverable ${printItemClass(item.status)}"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(statusText(item))}</span></div>`).join("")}</div></section>`;
-    }).join("")}</div></div>`;
-  }
-  return `<div class="deliverables"><h3>Entregables</h3><div class="deliverable-grid">${DELIVERABLES.map((item) => {
-    const state = deliverableState(item);
-    return `<div class="deliverable ${state.className}"><strong>${item.label}</strong><span>${state.label}</span></div>`;
-  }).join("")}</div></div>`;
 }
 
 function printItemClass(status) {
@@ -1128,7 +1095,7 @@ async function loadLogs() {
 }
 
 async function requestGalleryLinkIfNeeded(nextStatus) {
-  if (nextStatus !== "GALLERY_READY") return true;
+  if (job.job_type === "PHOTO_SESSION" || nextStatus !== "GALLERY_READY") return true;
   if (isChristmasJob()) return true;
   const hasActiveGallery = galleries.some((gallery) => gallery.is_active && gallery.google_photos_url);
   if (hasActiveGallery) return true;
@@ -1152,7 +1119,7 @@ async function requestGalleryLinkIfNeeded(nextStatus) {
 }
 
 async function offerWhatsappAfterGalleryReady(nextStatus) {
-  if (nextStatus !== "GALLERY_READY") return;
+  if (job.job_type === "PHOTO_SESSION" || nextStatus !== "GALLERY_READY") return;
   const phone = document.querySelector("#whatsappPhone")?.value;
   const result = await generateAndLogWhatsAppMessage(jobId, phone);
   currentMessage = result.message;
