@@ -312,11 +312,16 @@ function render() {
   const school = job.clients.school_profiles?.[0] || {};
   const schoolJob = job.job_type === "SCHOOL_GRADUATION";
   const privateJob = job.job_type === "PHOTO_SESSION";
+  const schoolStatuses = ["WAITING_APPROVAL", "CHANGES_REQUESTED", "APPROVED_FOR_PRINT", "PRINTING"];
+  const legacyStatus = privateJob && schoolStatuses.includes(job.status);
+  const statuses = Object.entries(JOB_STATUSES).filter(([value]) => !privateJob || !schoolStatuses.includes(value));
+  const description = [job.clients.name, formatDate(job.event_date), job.delivery_date && `Entrega: ${formatDate(job.delivery_date)}`].filter(Boolean).map(escapeHtml).join(" · ");
   const packageTotal = schoolGroups.length ? schoolGroups.reduce((sum, group) => sum + Number(group.package_quantity || 0), 0) : Number(job.package_quantity || 0);
+  if (privateJob) document.querySelectorAll("[data-school-nav]").forEach((link) => link.classList.add("hidden"));
   document.querySelector("#jobTitle").textContent = job.title;
   document.querySelector("#summaryCard").innerHTML = `
-    <div class="page-header"><span class="muted">${escapeHtml(job.clients.name)} · ${formatDate(job.event_date)} · Entrega: ${formatDate(job.delivery_date)}</span><div class="actions">${canManageAssignments ? `<a class="btn" href="purchasing.html?job_id=${encodeURIComponent(jobId)}">Pedidos y gastos</a>` : ""}${isReadOnlyAssistant ? `<span class="badge badge-status">${escapeHtml(getJobStatusLabel(job.status))}</span>` : `<select id="statusSelect" aria-label="Estado del trabajo" class="select">${Object.entries(JOB_STATUSES).map(([value, label]) => `<option value="${value}" ${value === job.status ? "selected" : ""}>${label}</option>`).join("")}</select><button id="saveStatusBtn" class="btn">Cambiar estado</button>`}</div></div>
-    <div class="work-finance"><div><span>Paquetes${schoolJob ? ` · ${schoolGroups.length} grupos` : ""}</span><strong>${packageTotal}</strong></div><div><span>Total · MXN</span><strong>${formatMoney(job.price)}</strong></div><div><span>Abonado</span><strong>${formatMoney(totals.totalDeposited)}</strong></div><div><span>Pendiente</span><strong>${formatMoney(totals.remainingBalance)}</strong></div></div>
+    <div class="page-header"><span class="muted">${privateJob ? description : `${escapeHtml(job.clients.name)} · ${formatDate(job.event_date)} · Entrega: ${formatDate(job.delivery_date)}`}</span><div class="actions">${canManageAssignments ? `<a class="btn" href="purchasing.html?job_id=${encodeURIComponent(jobId)}">Pedidos y gastos</a>` : ""}${isReadOnlyAssistant ? `<span class="badge badge-status">${legacyStatus ? "Estado anterior" : escapeHtml(getJobStatusLabel(job.status))}</span>` : `<select id="statusSelect" aria-label="Estado del trabajo" class="select">${legacyStatus ? '<option value="" disabled selected>Elegir estado</option>' : ""}${statuses.map(([value, label]) => `<option value="${value}" ${value === job.status ? "selected" : ""}>${label}</option>`).join("")}</select><button id="saveStatusBtn" class="btn"${legacyStatus ? " disabled" : ""}>Cambiar estado</button>`}</div></div>
+    <div class="work-finance${privateJob ? " work-finance-private" : ""}">${privateJob ? "" : `<div><span>Paquetes${schoolJob ? ` · ${schoolGroups.length} grupos` : ""}</span><strong>${packageTotal}</strong></div>`}<div><span>Total · MXN</span><strong>${formatMoney(job.price)}</strong></div><div><span>Abonado</span><strong>${formatMoney(totals.totalDeposited)}</strong></div><div><span>Pendiente</span><strong>${formatMoney(totals.remainingBalance)}</strong></div></div>
     ${job.notes ? `<p class="work-notes">${escapeHtml(job.notes)}</p>` : ""}`;
   document.querySelector("#schoolDetails").classList.toggle("hidden", !schoolJob);
   document.querySelector("#schoolCard").innerHTML = schoolJob ? `<div class="grid">
@@ -351,7 +356,11 @@ function render() {
     if (previous.has(node.dataset.disclosure)) node.open = previous.get(node.dataset.disclosure);
   });
   document.querySelector("#statusSelect")?.addEventListener("change", async (event) => {
-    if (privateJob || event.target.value !== "GALLERY_READY") return;
+    if (privateJob) {
+      document.querySelector("#saveStatusBtn").disabled = !event.target.value;
+      return;
+    }
+    if (event.target.value !== "GALLERY_READY") return;
     try {
       if (!await requestGalleryLinkIfNeeded("GALLERY_READY")) event.target.value = job.status;
     } catch (error) {
@@ -1328,6 +1337,7 @@ document.addEventListener("click", async (event) => {
     }
     if (event.target.matches("#saveStatusBtn")) {
       const nextStatus = document.querySelector("#statusSelect").value;
+      if (!nextStatus) return;
       const canContinue = await requestGalleryLinkIfNeeded(nextStatus);
       if (!canContinue) return;
       await supabase.from("jobs").update({ status: nextStatus }).eq("id", jobId);
