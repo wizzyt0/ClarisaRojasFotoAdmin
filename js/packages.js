@@ -15,6 +15,12 @@ let packageImages = [];
 let editingPackage = null;
 const modal = document.querySelector("#packageModal");
 const form = document.querySelector("#packageForm");
+const extrasDialog = document.querySelector("#packageExtrasDialog");
+const extrasForm = document.querySelector("#packageExtrasForm");
+const extrasStatus = document.querySelector("#packageExtrasStatus");
+const photoQuantities = [1, 5, 10, 20];
+const extraLabel = (quantity) => quantity === 1 ? "1 foto extra" : `${quantity} fotos extra`;
+let extrasPackageId = null;
 const options = (selected = "") => Object.entries(PACKAGE_TYPES).map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`).join("");
 const schoolCatalogTypes = ["SCHOOL_GRADUATION", "SCHOOL_MEMORY"];
 const packageTierLabels = { SMALL: "Paquete 1", LARGE: "Paquete 2" };
@@ -87,9 +93,64 @@ function renderPackageImage(image) {
   </div>`;
 }
 
+async function manageExtras(action, args = {}) {
+  const { data, error } = await supabase.rpc("particulares_extras_admin", { action, args });
+  if (error) throw error;
+  return data;
+}
+
+async function openExtras(packageId = null) {
+  const item = packageId && packages.find(pkg => pkg.id === packageId && pkg.package_type === "PHOTO_SESSION");
+  if (packageId && !item) return;
+  extrasPackageId = packageId;
+  document.querySelector("#packageExtrasTitle").textContent = item ? `Fotos extra · ${item.name}` : "Precios de fotos extra";
+  extrasForm.replaceChildren();
+  extrasStatus.textContent = "Cargando…";
+  extrasDialog.showModal();
+  try {
+    const data = await manageExtras("list");
+    if (!extrasDialog.open || extrasPackageId !== packageId) return;
+    const prices = new Map(data.prices.map(price => [price.quantity, price.amount_cents]));
+    const selected = new Set(data.links.filter(link => link.package_id === packageId).map(link => link.quantity));
+    extrasForm.innerHTML = `<div class="form-grid">${photoQuantities.map(quantity => {
+      const cents = prices.get(quantity);
+      return item
+        ? `<label class="form-group"><span><input type="checkbox" name="extra" value="${quantity}" ${selected.has(quantity) ? "checked" : ""}> ${extraLabel(quantity)}</span><span class="muted">${cents == null ? "Sin precio" : formatMoney(cents / 100)}</span></label>`
+        : `<label class="form-group"><span>${extraLabel(quantity)} · MXN</span><input class="input" name="price-${quantity}" type="number" min="0.01" max="999999.99" step="0.01" value="${cents == null ? "" : (cents / 100).toFixed(2)}" placeholder="Sin precio"></label>`;
+    }).join("")}</div><button type="submit" class="btn btn-primary">${item ? "Guardar extras del paquete" : "Guardar precios"}</button>`;
+    extrasStatus.textContent = "";
+  } catch {
+    extrasStatus.textContent = "No se pudo cargar el catálogo de extras.";
+  }
+}
+
+extrasForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!canManage) return;
+  const data = new FormData(extrasForm);
+  const button = event.submitter;
+  button.disabled = true;
+  const action = extrasPackageId ? "set-package-extras" : "save-prices";
+  const args = extrasPackageId
+    ? { package_id: extrasPackageId, quantities: data.getAll("extra").map(Number) }
+    : { prices: photoQuantities.map(quantity => {
+        const value = data.get(`price-${quantity}`);
+        return { quantity, amount_cents: value === "" ? null : Math.round(Number(value) * 100) };
+      }) };
+  try {
+    await manageExtras(action, args);
+    extrasDialog.close();
+    showToast("Configuración de extras guardada.");
+  } catch {
+    extrasStatus.textContent = "No se pudieron guardar los extras. Revisa los importes e intenta de nuevo.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 function renderPackageCard(item) {
   const images = packageImages.filter((image) => image.package_id === item.id);
-  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(packageDisplayName(item))}</h3><p class="muted">${formatMoney(item.price)}</p></div><span class="badge">${item.is_active ? "Activo" : "Inactivo"}</span></div><p class="package-description">${escapeHtml(item.description || "")}</p><div class="catalog-thumbs">${images.length ? images.map((image) => `${renderPackageImage(image)}`).join("") : `<div class="empty-state compact-empty">Sin imágenes</div>`}</div>${canManage ? `<div class="mini-dropzone package-image-dropzone" tabindex="0" data-package-dropzone="${item.id}"><strong>Subir imagen(es)</strong><span>Arrastre aquí o haga clic</span><input type="file" accept="image/*" multiple hidden data-package-upload="${item.id}"></div><div class="actions"><button class="btn" data-edit="${item.id}">Editar</button><button class="btn btn-danger" data-deactivate="${item.id}">Desactivar</button></div>` : ""}</article>`;
+  return `<article class="catalog-card"><div class="catalog-card-header"><div><h3>${escapeHtml(packageDisplayName(item))}</h3><p class="muted">${formatMoney(item.price)}</p></div><span class="badge">${item.is_active ? "Activo" : "Inactivo"}</span></div><p class="package-description">${escapeHtml(item.description || "")}</p><div class="catalog-thumbs">${images.length ? images.map((image) => `${renderPackageImage(image)}`).join("") : `<div class="empty-state compact-empty">Sin imágenes</div>`}</div>${canManage ? `<div class="mini-dropzone package-image-dropzone" tabindex="0" data-package-dropzone="${item.id}"><strong>Subir imagen(es)</strong><span>Arrastre aquí o haga clic</span><input type="file" accept="image/*" multiple hidden data-package-upload="${item.id}"></div><div class="actions"><button class="btn" data-edit="${item.id}">Editar</button>${item.package_type === "PHOTO_SESSION" ? `<button class="btn" data-link-extras="${item.id}">Vincular fotos extra</button>` : ""}<button class="btn btn-danger" data-deactivate="${item.id}">Desactivar</button></div>` : ""}</article>`;
 }
 
 function render() {
@@ -104,7 +165,7 @@ function render() {
         return `<section class="catalog-subsection"><div class="page-header"><h3>${label}</h3>${level ? `<button class="btn" data-new-package-type="SCHOOL_GRADUATION" data-level="${level}">Agregar paquete</button>` : ""}</div>${levelItems.length ? `<div class="catalog-grid">${levelItems.map(renderPackageCard).join("")}</div>` : '<div class="empty-state compact-empty">Sin paquetes</div>'}</section>`;
       }).join("")}</section>`;
     }
-    return `<section class="package-category" data-package-category="${section.type}"><div class="package-category-header"><div><h2>${section.title}</h2><p class="muted">${section.description}</p></div><button class="btn" type="button" data-new-package-type="${section.type}">Agregar paquete</button></div>${items.length ? `<div class="catalog-grid">${items.map(renderPackageCard).join("")}</div>` : `<div class="empty-state compact-empty">No hay paquetes en esta categoría.</div>`}</section>`;
+    return `<section class="package-category" data-package-category="${section.type}"><div class="package-category-header"><div><h2>${section.title}</h2><p class="muted">${section.description}</p></div><button class="btn" type="button" data-new-package-type="${section.type}">Agregar paquete</button></div>${canManage && section.type === "PHOTO_SESSION" ? '<div class="actions"><button type="button" class="btn" data-edit-extra-prices>Precios de fotos extra</button></div>' : ""}${items.length ? `<div class="catalog-grid">${items.map(renderPackageCard).join("")}</div>` : `<div class="empty-state compact-empty">No hay paquetes en esta categoría.</div>`}</section>`;
   }).join("");
   document.querySelector("#packagesTable").innerHTML = `<div class="package-categories">${sections}</div>`;
   bindPackageDropzones();
@@ -243,6 +304,11 @@ form.addEventListener("submit", async (event) => {
 
 document.addEventListener("click", async (event) => {
   if (!canManage && !event.target.closest("[data-open-catalog-file]")) return;
+  const extrasButton = event.target.closest("[data-edit-extra-prices], [data-link-extras]");
+  if (extrasButton) {
+    await openExtras(extrasButton.dataset.linkExtras || null);
+    return;
+  }
   const deleteImageButton = event.target.closest("[data-delete-package-image]");
   if (deleteImageButton) {
     const imageId = deleteImageButton.dataset.deletePackageImage;

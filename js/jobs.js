@@ -7,6 +7,7 @@ import { formatDate, formatMoney } from "./formatters.js";
 
 let jobs = [];
 let clients = [];
+let sessionPackages = [];
 let editingJob = null;
 let currentUser = null;
 const modal = document.querySelector("#jobModal");
@@ -31,6 +32,7 @@ function renderForm(job = {}) {
       <div class="form-group" id="schoolWorkTypeField"><label>Tipo de trabajo</label><select class="select" name="school_work_type">${Object.entries(SCHOOL_EVENT_TYPES).map(([value, label]) => `<option value="${value}" ${value === (job.event_type || "GRADUATION") ? "selected" : ""}>${label}</option>`).join("")}</select></div>
       <div class="form-group hidden" id="privateWorkTypeField"><label>Tipo de trabajo</label><input class="input" name="private_work_type" value="${escapeHtml(job.job_type === "PHOTO_SESSION" ? job.event_type : "")}"></div>
       <div class="form-group"><label>Título</label><input class="input" name="title" required value="${escapeHtml(job.title)}"></div>
+      <label class="form-group hidden" id="privatePackageField"><span>Paquete de sesión</span><select class="select" name="private_package_id" disabled><option value="">Sin paquete</option>${sessionPackages.filter(pkg => pkg.is_active || pkg.id === job.package_id).map(pkg => `<option value="${pkg.id}" ${pkg.id === job.package_id ? "selected" : ""}>${escapeHtml(pkg.name)}${pkg.is_active ? "" : " (inactivo)"}</option>`).join("")}</select></label>
       <div class="form-group"><label>Fecha del evento</label><input class="input" type="date" name="event_date" value="${escapeHtml(job.event_date)}"></div>
       <div class="form-group"><label>Fecha de entrega</label><input class="input" type="date" name="delivery_date" value="${escapeHtml(job.delivery_date)}"></div>
       <div class="form-group"><label>Estado</label><select class="select" name="status">${Object.entries(JOB_STATUSES).map(([value, label]) => `<option value="${value}" ${value === (job.status || "CREATED") ? "selected" : ""}>${label}</option>`).join("")}</select></div>
@@ -49,11 +51,15 @@ function renderForm(job = {}) {
     form.title.value = suggestedTitle;
   };
   const toggleWorkFields = () => {
-    const isSchool = form.client_id.selectedOptions[0]?.dataset.type === "SCHOOL_GRADUATION";
+    const clientType = form.client_id.selectedOptions[0]?.dataset.type;
+    const isSchool = clientType === "SCHOOL_GRADUATION";
+    const showPackage = clientType === "PHOTO_SESSION" && (sessionPackages.some(pkg => pkg.is_active || pkg.id === job.package_id));
     document.querySelector("#schoolWorkTypeField").classList.toggle("hidden", !isSchool);
     document.querySelector("#privateWorkTypeField").classList.toggle("hidden", isSchool);
     form.school_work_type.required = isSchool;
     form.private_work_type.required = !isSchool;
+    document.querySelector("#privatePackageField").classList.toggle("hidden", !showPackage);
+    form.private_package_id.disabled = !showPackage;
     refreshTitle();
   };
   form.client_id.addEventListener("change", () => {
@@ -117,13 +123,15 @@ async function load() {
     }));
     clientsData = activeClientsResult.data;
   } else {
-    const [jobsResult, clientsResult] = await Promise.all([
+    const [jobsResult, clientsResult, sessionPackagesResult] = await Promise.all([
       supabase.from("jobs").select("id, client_id, package_id, job_type, title, event_type, event_date, delivery_date, status, price, package_quantity, notes, created_at, clients(name, is_active), packages(name), school_groups(*, packages(name, price)), deposits(amount, deposit_date, notes, created_at), galleries(id, is_active, google_photos_url)").order("created_at", { ascending: false }),
-      supabase.from("clients").select("*").eq("is_active", true).order("name")
+      supabase.from("clients").select("*").eq("is_active", true).order("name"),
+      supabase.from("packages").select("id,name,is_active,package_type").eq("package_type", "PHOTO_SESSION").order("name")
     ]);
     jobsData = jobsResult.data;
     error = jobsResult.error;
     clientsData = clientsResult.data;
+    sessionPackages = sessionPackagesResult.data || [];
   }
   if (error) throw error;
   jobs = (jobsData || []).filter((job) => job.clients?.is_active !== false);
@@ -178,6 +186,14 @@ form.addEventListener("submit", async (event) => {
     return showToast("No se pudo identificar este trabajo. Cierre la ventana, recargue la página y vuelva a intentarlo.", "error");
   }
   const isSchool = selectedClient?.client_type === "SCHOOL_GRADUATION";
+  const currentPackage = isUuid(editingJob?.package_id) ? editingJob.package_id : null;
+  let packageId = isSchool && editingJob?.job_type === "PHOTO_SESSION" ? null : currentPackage;
+  if (!isSchool && !form.private_package_id.disabled) {
+    packageId = data.private_package_id || null;
+    if (packageId && !sessionPackages.some(pkg => pkg.id === packageId && (pkg.is_active || pkg.id === currentPackage))) {
+      return showToast("Seleccione un paquete de sesión válido.", "error");
+    }
+  }
   if (isSchool && !data.school_work_type) return showToast("Seleccione el tipo de trabajo escolar.", "error");
   if (!isSchool && !data.private_work_type?.trim()) return showToast("Escriba el tipo de trabajo.", "error");
   let galleryUrl = "";
@@ -191,7 +207,7 @@ form.addEventListener("submit", async (event) => {
   }
   const payload = {
     client_id: selectedClient.id,
-    package_id: isUuid(editingJob?.package_id) ? editingJob.package_id : null,
+    package_id: packageId,
     job_type: isSchool ? "SCHOOL_GRADUATION" : "PHOTO_SESSION",
     title: data.title.trim(),
     event_date: data.event_date || null,

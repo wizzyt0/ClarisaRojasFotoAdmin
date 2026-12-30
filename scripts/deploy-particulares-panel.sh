@@ -7,5 +7,5 @@ target="${HOME:?}/admin.clarisarojasfoto.com"
   exit 1
 }
 
-/bin/cp js/jobs.js js/job-detail.js "$target/js/"
-/bin/cp jobs.html job-detail.html "$target/"
+/bin/cp js/packages.js js/jobs.js "$target/js/"
+/bin/cp packages.html jobs.html "$target/"
